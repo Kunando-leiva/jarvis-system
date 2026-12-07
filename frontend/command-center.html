@@ -183,6 +183,7 @@
       <h1>⚡ PUENTE DE MANDO</h1>
       <span class="status" id="status-label">🟢 Conectado</span>
       <div class="header-actions">
+        <button id="self-healing-btn" title="Revisar y proponer cambios seguros"><i class="fas fa-shield-alt"></i> Self-Healing</button>
         <button id="refresh-agents" title="Actualizar agentes"><i class="fas fa-sync-alt"></i></button>
         <button onclick="window.location.href='/'" title="Volver al inicio"><i class="fas fa-home"></i></button>
         <button class="primary" onclick="window.open('/dashboard.html', '_blank')" title="Dashboard"><i class="fas fa-chart-bar"></i></button>
@@ -273,6 +274,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script type="module">
     // ─── IMPORTS DE LOS DOCKS ──────────────────────────────────────
+    import { SelfHealing } from './js/components/SelfHealing.js';
     import { JarvisDock } from './agent-docks/dock-jarvis.js';
     import { GideonDock } from './agent-docks/dock-gideon.js';
     import { ContentCreatorDock } from './agent-docks/dock-content-creator.js';
@@ -301,7 +303,8 @@
     };
 
     // ─── SOCKET ──────────────────────────────────────────────────────
-    const socket = io('http://localhost:5000');
+    const socket = io({ withCredentials: true });
+    const selfHealing = new SelfHealing(socket);
     const agentsGrid = document.getElementById('agents-grid');
     let agentsCache = [];
     let currentAgentId = 'jarvis';
@@ -652,6 +655,10 @@
     sendBtn.addEventListener('click', sendMessage);
     chatInput.addEventListener('keypress', (e) => {
       if (e.key === 'Enter') sendMessage();
+    });
+
+    document.getElementById('self-healing-btn')?.addEventListener('click', () => {
+      selfHealing.requestSkills();
     });
 
     document.getElementById('refresh-agents')?.addEventListener('click', () => {
