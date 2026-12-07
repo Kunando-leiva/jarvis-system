@@ -4,21 +4,25 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'backend/src/middleware/**'
+      - 'backend/src/**'
       - 'backend/test/**'
+      - 'frontend/js/components/SelfHealing.js'
+      - 'frontend/js/core/socket.js'
       - '.github/workflows/backend-security.yml'
   push:
     branches: [security/hardening-phase-1]
     paths:
-      - 'backend/src/middleware/**'
+      - 'backend/src/**'
       - 'backend/test/**'
+      - 'frontend/js/components/SelfHealing.js'
+      - 'frontend/js/core/socket.js'
       - '.github/workflows/backend-security.yml'
 
 permissions:
   contents: read
 
 jobs:
-  auth-and-media-tests:
+  security-regression-tests:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
