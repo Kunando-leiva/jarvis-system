@@ -31,4 +31,4 @@ jobs:
 
       - name: Run isolated security tests
         working-directory: backend
-        run: node --test test/auth.test.js test/mediaSignature.test.js test/metaWebhookSignature.test.js
+        run: node --test test/auth.test.js test/mediaSignature.test.js test/metaWebhookSignature.test.js test/patchApproval.test.js
