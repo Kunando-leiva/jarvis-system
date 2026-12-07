@@ -164,7 +164,7 @@ export function setupSocket(server, reasoningServiceInstance) {
 
       try {
         const { proposePatch } = await import('../controllers/healingController.js');
-        const proposal = proposePatch(code);
+        const proposal = proposePatch(code, socket.id);
         socket.emit('patch-proposed', proposal);
         logger.info('[Socket] Propuesta de parche creada', {
           socketId: socket.id,
@@ -191,7 +191,7 @@ export function setupSocket(server, reasoningServiceInstance) {
 
       try {
         const { approvePatch } = await import('../controllers/healingController.js');
-        const result = await approvePatch({ proposalId, digest });
+        const result = await approvePatch({ proposalId, digest, ownerId: socket.id });
         socket.emit('patch-applied', result);
         logger.warn('[Socket] Parche aprobado y aplicado', {
           socketId: socket.id,
