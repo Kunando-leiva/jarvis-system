@@ -4,8 +4,8 @@ const PROPOSAL_TTL_MS = 5 * 60 * 1000;
 const MAX_PENDING_PROPOSALS = 20;
 const proposals = new Map();
 
-export function createPatchProposal(code, now = Date.now()) {
-  if (typeof code !== 'string' || !code.trim()) {
+export function createPatchProposal(code, ownerId, now = Date.now()) {
+  if (typeof code !== 'string' || !code.trim() || typeof ownerId !== 'string' || !ownerId) {
     throw new TypeError('Patch must be a non-empty string');
   }
   const proposalId = crypto.randomBytes(24).toString('base64url');
@@ -19,14 +19,14 @@ export function createPatchProposal(code, now = Date.now()) {
     const oldestId = proposals.keys().next().value;
     proposals.delete(oldestId);
   }
-  proposals.set(proposalId, { digest, code, expiresAt });
+  proposals.set(proposalId, { digest, code, expiresAt, ownerId });
   return { proposalId, digest, expiresAt };
 }
 
-export function consumePatchApproval({ proposalId, digest }, now = Date.now()) {
+export function consumePatchApproval({ proposalId, digest, ownerId }, now = Date.now()) {
   if (typeof proposalId !== 'string' || typeof digest !== 'string') return null;
   const proposal = proposals.get(proposalId);
-  if (!proposal) return null;
+  if (!proposal || proposal.ownerId !== ownerId) return null;
 
   // Single-use even on a failed digest attempt.
   proposals.delete(proposalId);
