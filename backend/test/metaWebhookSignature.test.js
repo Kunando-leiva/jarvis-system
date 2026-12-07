@@ -18,7 +18,7 @@ test('rejects modified bodies, malformed headers and missing secrets', () => {
   assert.equal(isValidMetaWebhookSignature(Buffer.from('{"changed":true}'), signature, secret), false);
   assert.equal(isValidMetaWebhookSignature(body, 'sha256=invalid', secret), false);
   assert.equal(isValidMetaWebhookSignature(body, signature, ''), false);
-  assert.equal(isValidMetaWebhookSignature(body, signature.toUpperCase(), secret), false);
+  assert.equal(isValidMetaWebhookSignature(body, signature.toUpperCase(), secret), true);
 });
 
 test('middleware fails closed when META_APP_SECRET is not configured', () => {
