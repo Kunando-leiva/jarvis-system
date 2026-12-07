@@ -39,6 +39,20 @@ export function setupSocket(server, reasoningServiceInstance) {
     logger.info('[Socket] ✅ reasoningService inyectado correctamente');
   }
 
+  // Los listeners del registry se registran una sola vez por servidor,
+  // no una vez por cada conexión (evita duplicación y fugas de memoria).
+  agentRegistry.on('message', (data) => {
+    io.emit('agent:activity', data);
+  });
+  agentRegistry.on('register', (data) => {
+    io.emit('agent:registered', data);
+    io.emit('agents:list', agentRegistry.getAllAgents());
+  });
+  agentRegistry.on('unregister', (data) => {
+    io.emit('agent:unregistered', data);
+    io.emit('agents:list', agentRegistry.getAllAgents());
+  });
+
   // Suscribirse a eventos del sistema para broadcast
   eventBus.on('execution:completed', (data) => {
     io.emit('execution:completed', data);
@@ -510,21 +524,6 @@ export function setupSocket(server, reasoningServiceInstance) {
           error: error.message,
         });
       }
-    });
-
-    // ─── EVENTOS DEL REGISTRO DE AGENTES ────────────────────────
-    agentRegistry.on('message', (data) => {
-      socket.emit('agent:activity', data);
-    });
-
-    agentRegistry.on('register', (data) => {
-      io.emit('agent:registered', data);
-      io.emit('agents:list', agentRegistry.getAllAgents());
-    });
-
-    agentRegistry.on('unregister', (data) => {
-      io.emit('agent:unregistered', data);
-      io.emit('agents:list', agentRegistry.getAllAgents());
     });
 
     // ─── DESCONEXIÓN ─────────────────────────────────────────────
