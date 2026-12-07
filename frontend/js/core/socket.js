@@ -65,6 +65,10 @@ class SocketManager {
       this.trigger('skillsContent', data);
     });
     
+    this.socket.on('patch-proposed', (data) => {
+      this.trigger('patchProposed', data);
+    });
+    
     this.socket.on('patch-applied', (data) => {
       this.trigger('patchApplied', data);
     });
@@ -115,12 +119,16 @@ class SocketManager {
     this.emit('request-skills');
   }
   
-  approvePatch(code) {
-    this.emit('approve-patch', { code });
+  proposePatch(code) {
+    this.emit('propose-patch', { code });
   }
   
-  rollbackSkills() {
-    this.emit('rollback-skills');
+  approvePatch(proposalId, digest) {
+    this.emit('approve-patch', { proposalId, digest });
+  }
+  
+  rollbackSkills(confirmation) {
+    this.emit('rollback-skills', { confirmation });
   }
 }
 
