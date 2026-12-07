@@ -6,13 +6,13 @@ This branch removes several unsafe defaults from the backend. It is not a comple
 
 Configure these in the backend runtime (never commit their values):
 
-- `INSTAGRAM_ACCESS_TOKEN`: a newly generated Meta access token.
+- `INSTAGRAM_ACCESS_TOKEN`: the existing Meta access token configured in the runtime (rotation intentionally deferred).
 - `INSTAGRAM_BUSINESS_ID`: the Instagram professional account ID.
 - `VAULT_PATH`: absolute path to the Obsidian vault directory.
 - `MEDIA_BASE_URL`: public HTTPS base URL used by Meta to fetch local media.
 - `META_GRAPH_API_VERSION`: optional Graph API version; defaults to `v18.0`.
 
-The previously embedded Instagram token must be revoked/rotated in Meta. Removing it from the current source does not erase it from earlier Git history. Do not reuse it.
+Existing external service credentials are intentionally left unchanged for this development phase. The old embedded value was removed from the current source, but may remain in earlier Git history. Rotation and history cleanup are deferred until the user schedules that maintenance.
 
 ## Changes in this phase
 
@@ -26,14 +26,22 @@ The previously embedded Instagram token must be revoked/rotated in Meta. Removin
 - Made execution failures propagate instead of being hidden by an AI-generated fallback.
 - Changed KILL's placeholder executor to report `not_executed`, not `completed`.
 
+## Phase 2: administrative access control
+
+- Added `JARVIS_ADMIN_PASSWORD` as a separate administrator credential. It does not replace or modify Instagram, Meta, n8n, WhatsApp, or AI-provider credentials.
+- Added an in-memory, 12-hour administrator session issued through an `HttpOnly`, `SameSite=Strict` cookie. The password itself is never stored in browser storage.
+- Protected internal REST routes, media delivery, internal HTML pages, and the primary Socket.IO namespace.
+- Kept Instagram webhook routes outside the administrator session middleware because Meta must be able to reach them. Their signature verification remains a separate required task.
+- Cognitive-memory ownership now uses the authenticated server identity instead of a client-supplied `userId`.
+- The command center authenticates before initializing and connects Socket.IO to the same origin instead of hard-coded `localhost`.
+
 ## Important remaining work
 
-- Authentication/authorization for REST routes and Socket.IO is not implemented in this phase.
-- Webhook signature verification remains required.
-- The public media endpoint still needs a complete path and access policy review.
-- Memory ownership must be derived from authenticated identity, not client-supplied `userId`.
-- The exposed token must be revoked in Meta and removed from Git history using a coordinated history rewrite if desired.
-- Frontend integration for authenticated administrative actions remains to be implemented.
+- Configure `JARVIS_ADMIN_PASSWORD` in the backend runtime before using the protected dashboard. If it is missing, login fails closed with HTTP 503.
+- Sessions are process-local and are invalidated by a server restart. This is suitable for the current single-instance development setup, not a multi-instance production deployment.
+- Add webhook signature verification and remove the legacy verification token from source in a coordinated later change; its current value is deliberately not modified in this phase.
+- Complete media path/symlink review, test FFmpeg escaping, and add automated authentication and integration tests.
+- Review other standalone frontend entry points and all external callbacks before public deployment.
 
 ## Validation
 
