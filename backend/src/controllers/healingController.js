@@ -86,9 +86,13 @@ export async function approvePatch({ proposalId, digest, ownerId }) {
   }
   assertValidPatch(approvedCode);
 
+  const currentStat = await fs.lstat(SAFE_PATH);
+  if (!currentStat.isFile() || currentStat.isSymbolicLink()) {
+    throw new Error('El archivo objetivo no es un archivo regular. Parche bloqueado.');
+  }
   const current = await fs.readFile(SAFE_PATH, 'utf8');
-  // El backup es obligatorio: si no puede crearse, no se modifica el archivo.
-  await fs.writeFile(BACKUP_PATH, current, { encoding: 'utf8', mode: 0o600 });
+  // El backup es obligatorio y se reemplaza atómicamente; si falla, no se toca el original.
+  await atomicWrite(BACKUP_PATH, current);
   await atomicWrite(SAFE_PATH, approvedCode);
 
   return {
@@ -105,6 +109,14 @@ export async function rollbackSkills(confirmation) {
     throw new Error('Rollback bloqueado. Se requiere confirmación explícita.');
   }
 
+  const backupStat = await fs.lstat(BACKUP_PATH);
+  if (!backupStat.isFile() || backupStat.isSymbolicLink()) {
+    throw new Error('El backup no es un archivo regular. Rollback bloqueado.');
+  }
+  const targetStat = await fs.lstat(SAFE_PATH);
+  if (!targetStat.isFile() || targetStat.isSymbolicLink()) {
+    throw new Error('El archivo objetivo no es un archivo regular. Rollback bloqueado.');
+  }
   const backup = await fs.readFile(BACKUP_PATH, 'utf8');
   assertValidPatch(backup);
   await atomicWrite(SAFE_PATH, backup);
