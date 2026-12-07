@@ -13,7 +13,12 @@ function safeEqual(left, right) {
 
 function readCookie(header = '') {
   const item = header.split(';').map(part => part.trim()).find(part => part.startsWith(COOKIE_NAME + '='));
-  return item ? decodeURIComponent(item.slice(COOKIE_NAME.length + 1)) : null;
+  if (!item) return null;
+  try {
+    return decodeURIComponent(item.slice(COOKIE_NAME.length + 1));
+  } catch {
+    return null;
+  }
 }
 
 export function authenticateCookie(header) {
@@ -45,6 +50,14 @@ export function registerAuthRoutes(app) {
 
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
     const now = Date.now();
+
+    // Limpiar entradas vencidas para evitar crecimiento indefinido de los mapas en memoria.
+    for (const [token, session] of sessions) {
+      if (session.expiresAt <= now) sessions.delete(token);
+    }
+    for (const [address, entry] of attempts) {
+      if (entry.resetAt <= now) attempts.delete(address);
+    }
     const attempt = attempts.get(ip) || { count: 0, resetAt: now + 15 * 60 * 1000 };
     if (attempt.resetAt <= now) {
       attempt.count = 0;
