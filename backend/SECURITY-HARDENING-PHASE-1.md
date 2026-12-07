@@ -38,7 +38,8 @@ Existing external service credentials are intentionally left unchanged for this 
 - Existing memories stored under earlier browser-generated `userId` values are not migrated automatically; they remain in the database and need a reviewed migration to the new `admin` identity before expecting the old cognitive-memory history to appear.
 - The command center authenticates before initializing and connects Socket.IO to the same origin instead of hard-coded `localhost`.
 - Self-healing now uses a proposal/approval flow: SHA-256 digest, five-minute expiry, one-time token bound to the originating socket, code-size/syntax checks, sensitive-pattern rejection, mandatory atomic backup, atomic replacement, and explicit rollback confirmation.
-- The self-healing panel now displays the current file as read-only and asks for explicit confirmation before applying an exact proposal.
+- The Puente de Mando now uses the authenticated same-origin Socket.IO connection instead of a hard-coded localhost URL.
+- The self-healing panel loads the current file into an editor and shows the complete proposed patch (up to the 256 KB server limit) before enabling explicit approval; no truncated preview can be approved.
 - Agent requests validate message/context sizes; execution history is capped at 500 entries. Registry socket listeners are registered once per server rather than once per connection.
 - Execution plans that name an unknown tool now fail explicitly instead of receiving a generated AI response that could be mistaken for a successful tool execution.
 
