@@ -9,14 +9,18 @@ import webhookRoutes from './webhookRoutes.js';
 import publishRoutes from './publishRoutes.js';
 import memoryRoutes from './memoryRoutes.js';
 import reasoningRoutes from './reasoningRoutes.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// Montar todas las rutas
+// Los webhooks públicos se validan por sus propios mecanismos.
+router.use('/', webhookRoutes);
+
+// Todo lo demás requiere una sesión de administrador validada por el servidor.
+router.use(requireAuth);
 router.use('/', agentRoutes);
 router.use('/', whatsappRoutes);
 router.use('/', metricsRoutes);
-router.use('/', webhookRoutes);
 router.use('/', publishRoutes);
 router.use('/', memoryRoutes);
 router.use('/api', reasoningRoutes);
