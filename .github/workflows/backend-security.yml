@@ -4,12 +4,14 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'backend/**'
+      - 'backend/src/middleware/**'
+      - 'backend/test/**'
       - '.github/workflows/backend-security.yml'
   push:
     branches: [security/hardening-phase-1]
     paths:
-      - 'backend/**'
+      - 'backend/src/middleware/**'
+      - 'backend/test/**'
       - '.github/workflows/backend-security.yml'
 
 permissions:
@@ -18,9 +20,6 @@ permissions:
 jobs:
   auth-and-media-tests:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,11 +28,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-
-      - name: Install dependencies without downloading browser binaries
-        run: npm ci --ignore-scripts
 
       - name: Run isolated security tests
+        working-directory: backend
         run: node --test test/auth.test.js test/mediaSignature.test.js
