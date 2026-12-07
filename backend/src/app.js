@@ -40,7 +40,13 @@ import { verifyMediaSignature } from './middleware/mediaSignature.js';
 const app = express();
 const server = createServer(app);
 
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({
+  limit: '2mb',
+  verify: (req, res, buffer) => {
+    // Meta firma el cuerpo HTTP original; conservarlo antes de parsear JSON.
+    req.rawBody = Buffer.from(buffer);
+  }
+}));
 
 // Autenticación de administrador: las credenciales de servicios externos no se modifican.
 registerAuthRoutes(app);
