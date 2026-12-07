@@ -33,12 +33,16 @@ import { MethodResolver } from './resolvers/methodResolver.js';
 import { ImpactResolver } from './resolvers/impactResolver.js';
 import { QueryPlanner } from './services/queryPlanner.js';
 import { KnowledgeQueryService } from './services/knowledgeQueryService.js';
+import { registerAuthRoutes, requireAuth } from './middleware/auth.js';
 
 // ─── CONFIGURACIÓN ──────────────────────────────────────────────
 const app = express();
 const server = createServer(app);
 
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
+
+// Autenticación de administrador: las credenciales de servicios externos no se modifican.
+registerAuthRoutes(app);
 
 // ════════════════════════════════════════════════════════════
 // 📦 SERVIR SOCKET.IO CLIENT
@@ -339,7 +343,7 @@ app.get('/', (req, res) => {
 
 // ─── MEDIA ─────────────────────────────────────────────────────
 
-app.get('/api/media/:filename', (req, res) => {
+app.get('/api/media/:filename', requireAuth, (req, res) => {
   const filename = req.params.filename;
   
   const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif', '.mp4', '.mov'];
