@@ -49,7 +49,7 @@ Existing external service credentials are intentionally left unchanged for this 
 - Sessions are process-local and are invalidated by a server restart. This is suitable for the current single-instance development setup, not a multi-instance production deployment.
 - The legacy GET verification token remains unchanged in source for compatibility and must be moved to runtime configuration in a coordinated change. The Instagram webhook POST callbacks now enforce Meta signatures; set `META_APP_SECRET` before expecting them to process events.
 - Configure `MEDIA_SIGNING_SECRET` in the backend runtime; without it, local media publishing fails closed.
-- A GitHub Actions workflow runs isolated auth, media-signature, Meta-webhook-signature and one-time patch-approval tests on Node.js 22.
+- A GitHub Actions workflow runs isolated auth, media-signature, Meta-webhook-signature, one-time patch-approval and self-healing validation tests on Node.js 22.
 - Test signed media downloads with Meta, FFmpeg escaping, and add broader automated integration tests.
 - Review other standalone frontend entry points and all external callbacks before public deployment.
 
