@@ -1,164 +1,135 @@
 // frontend/js/components/SelfHealing.js
-// 🎯 Componente de Self-Healing
+// Revisión humana de propuestas de cambios sobre skills.js.
 
 import { socketManager } from '../core/socket.js';
 import { toast } from '../utils/dom.js';
 
 export class SelfHealing {
   constructor() {
-    this.queue = [];
-    this.processing = false;
     this.panel = null;
-    
+    this.proposal = null;
     this.setupListeners();
   }
 
   setupListeners() {
     socketManager.on('skillsContent', ({ code }) => {
-      this.enqueue({
-        label: 'Contenido actual de skills.js (solo lectura)',
-        code
+      this.showPanel({
+        title: 'Código actual · solo lectura',
+        code: typeof code === 'string' ? code : '',
+        readOnly: true
       });
     });
-    
+
+    socketManager.on('patchProposed', (proposal) => {
+      this.proposal = proposal;
+      this.showPanel({
+        title: 'Propuesta pendiente de aprobación',
+        code: proposal.preview || '',
+        readOnly: false,
+        digest: proposal.digest,
+        expiresAt: proposal.expiresAt,
+        truncated: proposal.previewTruncated
+      });
+    });
+
     socketManager.on('patchApplied', (result) => {
-      toast('✅ ' + result.message);
-      this.processing = false;
-      this.processNext();
-    });
-    
-    socketManager.on('healingError', (err) => {
-      toast('❌ Error: ' + err.message);
-      this.processing = false;
-      this.processNext();
-    });
-    
-    socketManager.on('rollbackResult', (result) => {
-      if (result.success) {
-        toast('↩ ' + result.message);
-      } else {
-        toast('❌ ' + result.message);
-      }
-    });
-  }
-
-  enqueue(item) {
-    this.queue.push(item);
-    if (!this.processing) {
-      this.processNext();
-    }
-  }
-
-  processNext() {
-    if (this.queue.length === 0) {
-      this.processing = false;
+      this.proposal = null;
+      toast('Parche aplicado. ' + result.message);
       this.hidePanel();
+    });
+
+    socketManager.on('healingError', (error) => {
+      toast('Error de self-healing: ' + error.message);
+      this.proposal = null;
+      this.hidePanel();
+    });
+
+    socketManager.on('rollbackResult', (result) => {
+      toast(result.success ? result.message : 'Rollback rechazado: ' + result.message);
+    });
+  }
+
+  proposePatch(code) {
+    if (typeof code !== 'string' || !code.trim()) {
+      toast('No hay código para proponer.');
       return;
     }
-    
-    this.processing = true;
-    const next = this.queue[0];
-    this.showPanel(next);
+    socketManager.proposePatch(code);
   }
 
-  showPanel({ label, code }) {
+  showPanel({ title, code, readOnly, digest, expiresAt, truncated }) {
     this.buildPanel();
-    
-    const labelEl = document.getElementById('pp-label');
-    const codeEl = document.getElementById('pp-code');
-    const counterEl = document.getElementById('pp-queue-counter');
-    
-    if (labelEl) labelEl.textContent = label || 'La IA propone la siguiente modificación:';
-    if (codeEl) codeEl.textContent = code;
-    if (counterEl) {
-      counterEl.textContent = this.queue.length > 1 ? 
-        `Acción 1 de ${this.queue.length} en cola` : '';
-    }
-    
-    if (this.panel) {
-      this.panel.style.display = 'flex';
-    }
+    const titleEl = this.panel.querySelector('#sh-title');
+    const codeEl = this.panel.querySelector('#sh-code');
+    const metaEl = this.panel.querySelector('#sh-meta');
+    const approveBtn = this.panel.querySelector('#sh-approve');
+    const rejectBtn = this.panel.querySelector('#sh-reject');
+
+    titleEl.textContent = title;
+    codeEl.textContent = code;
+    metaEl.textContent = readOnly
+      ? 'Vista de solo lectura. No se modifica ningún archivo.'
+      : `SHA-256: ${digest} · Vence: ${new Date(expiresAt).toLocaleTimeString()}${truncated ? ' · Vista previa truncada; el servidor conserva el contenido completo.' : ''}`;
+
+    approveBtn.hidden = readOnly;
+    rejectBtn.textContent = readOnly ? 'CERRAR' : 'RECHAZAR';
+    this.panel.style.display = 'flex';
   }
 
   buildPanel() {
     if (this.panel) return;
-    
-    this.panel = document.createElement('div');
-    this.panel.id = 'patch-panel';
-    this.panel.style.cssText = `
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      z-index: 9999;
-      background: #0a0f1e;
-      border: 2px solid var(--accent, #00e5ff);
-      border-radius: 12px;
-      padding: 24px;
-      width: min(90vw, 680px);
-      max-height: 80vh;
-      display: none;
-      flex-direction: column;
-      gap: 16px;
-      box-shadow: 0 0 40px var(--accent-glow, rgba(0,229,255,0.4));
-      font-family: monospace;
-      color: #c9d1e0;
-    `;
-    
+
+    this.panel = document.createElement('section');
+    this.panel.id = 'self-healing-review';
+    this.panel.style.cssText = [
+      'position:fixed', 'inset:50% auto auto 50%', 'transform:translate(-50%,-50%)',
+      'z-index:9999', 'width:min(92vw,820px)', 'max-height:82vh', 'display:none',
+      'flex-direction:column', 'gap:14px', 'padding:22px', 'overflow:hidden',
+      'background:#0a0f1e', 'color:#c9d1e0', 'border:1px solid #00e5ff',
+      'border-radius:12px', 'box-shadow:0 0 40px rgba(0,229,255,.2)'
+    ].join(';');
+
     this.panel.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span id="pp-title" style="font-size:0.85rem;letter-spacing:2px;color:var(--accent,#00e5ff);text-transform:uppercase;font-weight:700;">
-          ⚠ Revisión de Parche
-        </span>
-        <span id="pp-queue-counter" style="font-size:0.75rem;opacity:0.6;"></span>
-      </div>
-      <p id="pp-label" style="font-size:0.9rem;margin:0;line-height:1.5;color:#a8b2c8;"></p>
-      <div style="background:#060b16;border:1px solid rgba(0,229,255,0.2);border-radius:8px;overflow:auto;max-height:46vh;padding:14px;">
-        <pre id="pp-code" style="margin:0;font-size:0.78rem;line-height:1.6;white-space:pre-wrap;word-break:break-all;color:#7efff5;"></pre>
-      </div>
-      <div style="background:rgba(255,60,60,0.08);border:1px solid rgba(255,60,60,0.25);border-radius:6px;padding:10px 14px;font-size:0.75rem;color:#ff6b6b;line-height:1.5;">
-        🔒 Este código se escribirá en <code>backend/src/services/skills.js</code>.<br>
-        Se creará un backup automático antes de aplicar. Revisá el código con cuidado.
-      </div>
-      <div style="display:flex;gap:12px;justify-content:flex-end;">
-        <button id="pp-reject-btn" style="padding:10px 24px;background:rgba(255,60,60,0.15);border:1px solid rgba(255,60,60,0.5);border-radius:6px;color:#ff6b6b;font-size:0.85rem;font-family:monospace;cursor:pointer;letter-spacing:1px;transition:background 0.2s;">
-          ✗ NO
-        </button>
-        <button id="pp-approve-btn" style="padding:10px 28px;background:rgba(0,229,255,0.12);border:1px solid var(--accent,#00e5ff);border-radius:6px;color:var(--accent,#00e5ff);font-size:0.85rem;font-family:monospace;cursor:pointer;letter-spacing:1px;font-weight:700;transition:background 0.2s;">
-          ✓ SÍ — APLICAR
-        </button>
-      </div>
+      <header style="display:flex;justify-content:space-between;align-items:center">
+        <strong id="sh-title">Revisión de código</strong>
+        <span style="color:#ffb86b;font-size:12px">HUMAN-IN-THE-LOOP</span>
+      </header>
+      <pre id="sh-code" style="margin:0;padding:14px;overflow:auto;max-height:55vh;background:#050914;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+      <p id="sh-meta" style="font-size:12px;color:#9ba8bd;overflow-wrap:anywhere"></p>
+      <p style="font-size:12px;color:#ffb86b">El archivo objetivo es backend/src/services/skills.js. El servidor exige backup previo y aprobación de un solo uso vinculada a esta conexión.</p>
+      <footer style="display:flex;justify-content:flex-end;gap:10px">
+        <button id="sh-reject" type="button">RECHAZAR</button>
+        <button id="sh-approve" type="button">APROBAR Y APLICAR</button>
+      </footer>
     `;
-    
+
     document.body.appendChild(this.panel);
-    
-    document.getElementById('pp-approve-btn')?.addEventListener('click', () => this.approve());
-    document.getElementById('pp-reject-btn')?.addEventListener('click', () => this.reject());
+    this.panel.querySelector('#sh-approve').addEventListener('click', () => this.approve());
+    this.panel.querySelector('#sh-reject').addEventListener('click', () => this.reject());
   }
 
   approve() {
-    const approved = this.queue.shift();
+    if (!this.proposal?.proposalId || !this.proposal?.digest) return;
+    const approved = window.confirm('¿Revisaste el código y autorizás aplicar exactamente esta propuesta?');
     if (!approved) return;
-    
-    console.log('[Self-Healing] Usuario aprobó el parche:', approved.label);
-    socketManager.approvePatch(approved.code);
-    
-    this.hidePanel();
+
+    socketManager.approvePatch(this.proposal.proposalId, this.proposal.digest);
   }
 
   reject() {
-    const rejected = this.queue.shift();
-    if (rejected) {
-      console.log('[Self-Healing] Usuario rechazó el parche:', rejected.label);
-    }
+    this.proposal = null;
     this.hidePanel();
-    this.processNext();
+  }
+
+  rollbackSkills() {
+    const approved = window.confirm('Esto reemplazará skills.js por su backup anterior. ¿Confirmás el rollback?');
+    if (approved) {
+      socketManager.rollbackSkills('CONFIRM_ROLLBACK_SKILLS');
+    }
   }
 
   hidePanel() {
-    if (this.panel) {
-      this.panel.style.display = 'none';
-    }
+    if (this.panel) this.panel.style.display = 'none';
   }
 
   requestSkills() {
