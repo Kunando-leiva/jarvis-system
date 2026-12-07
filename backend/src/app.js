@@ -33,7 +33,7 @@ import { MethodResolver } from './resolvers/methodResolver.js';
 import { ImpactResolver } from './resolvers/impactResolver.js';
 import { QueryPlanner } from './services/queryPlanner.js';
 import { KnowledgeQueryService } from './services/knowledgeQueryService.js';
-import { registerAuthRoutes, requireAuth } from './middleware/auth.js';
+import { registerAuthRoutes, requireAuth, authenticateCookie } from './middleware/auth.js';
 
 // ─── CONFIGURACIÓN ──────────────────────────────────────────────
 const app = express();
@@ -322,6 +322,14 @@ process.on('SIGINT', async () => {
 });
 
 // ─── FRONTEND ──────────────────────────────────────────────────
+
+// Las páginas internas solo se sirven con sesión válida. La pantalla inicial contiene el acceso.
+app.use((req, res, next) => {
+  if (req.path.endsWith('.html') && req.path !== '/index.html' && !authenticateCookie(req.headers.cookie)) {
+    return res.redirect('/');
+  }
+  next();
+});
 
 const frontendPath = path.join(__dirname, '../../frontend');
 logger.info('[App] Sirviendo frontend desde', { frontendPath });
