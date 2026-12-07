@@ -17,6 +17,7 @@ import { tryParseAction } from '../utils/textFormatter.js';
 import { agentRegistry } from '../agents/index.js';
 // 🧠 MEMORIA COGNITIVA
 import { cognitiveMemory } from '../app.js';
+import { requireSocketAuth } from '../middleware/auth.js';
 
 /**
  * Configura el servidor Socket.io
@@ -25,9 +26,8 @@ import { cognitiveMemory } from '../app.js';
  * @returns {Server} Instancia de Socket.io
  */
 export function setupSocket(server, reasoningServiceInstance) {
-  const io = new Server(server, {
-    cors: { origin: '*' },
-  });
+  const io = new Server(server);
+  io.use(requireSocketAuth);
 
   // ⭐ Usar la instancia recibida como parámetro
   const reasoningService = reasoningServiceInstance;
@@ -65,12 +65,13 @@ export function setupSocket(server, reasoningServiceInstance) {
     });
 
     // ✅ INICIALIZAR userId Y sessionId POR DEFECTO
-    socket.userId = null;
+    socket.userId = socket.data.auth.userId;
     socket.sessionId = null;
 
     // ─── IDENTIFICACIÓN DEL USUARIO ────────────────────────────
     socket.on('identify', (data) => {
-      socket.userId = data.userId || 'anonymous';
+      // La identidad proviene exclusivamente de la cookie autenticada.
+      socket.userId = socket.data.auth.userId;
       socket.sessionId = data.sessionId || `session_${Date.now()}`;
       
       logger.info('[Socket] Usuario identificado', {
@@ -194,21 +195,17 @@ export function setupSocket(server, reasoningServiceInstance) {
         
         // Soporte para nuevo formato (objeto con message, userId, sessionId)
         if (typeof message === 'object' && message !== null) {
-          userId = message.userId || socket.userId || 'anonymous';
+          userId = socket.data.auth.userId;
           sessionId = message.sessionId || socket.sessionId || `session_${Date.now()}`;
           message = message.message || message.text || '';
         } else {
           // Formato antiguo (string)
-          userId = socket.userId || 'anonymous';
+          userId = socket.data.auth.userId;
           sessionId = options.sessionId || socket.sessionId || `session_${Date.now()}`;
         }
         
         // Si no hay userId, usar el del socket o generar uno
-        if (!userId || userId === 'anonymous') {
-          userId = `user_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-          socket.userId = userId;
-          logger.info('[Socket] userId generado automáticamente', { userId, socketId: socket.id });
-        }
+        userId = socket.data.auth.userId;
         
         // Guardar en el socket para futuros mensajes
         socket.userId = userId;
