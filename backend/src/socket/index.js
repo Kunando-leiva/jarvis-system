@@ -98,7 +98,11 @@ export function setupSocket(server, reasoningServiceInstance) {
     });
 
     // ─── MENSAJE A AGENTE ──────────────────────────────────────
-    socket.on('agent:message', async ({ agentId, message, context }) => {
+    socket.on('agent:message', async ({ agentId, message, context } = {}) => {
+      if (typeof message !== 'string' || !message.trim() || message.length > 12000 || typeof agentId !== 'string') {
+        socket.emit('agent:error', { agentId: agentId || null, error: 'Solicitud inválida o demasiado extensa.' });
+        return;
+      }
       try {
         logger.debug('[Socket] Mensaje para agente', {
           socketId: socket.id,
@@ -119,7 +123,11 @@ export function setupSocket(server, reasoningServiceInstance) {
     });
 
     // ─── TOGGLE AGENTE ──────────────────────────────────────────
-    socket.on('agent:toggle', ({ agentId, enabled }) => {
+    socket.on('agent:toggle', ({ agentId, enabled } = {}) => {
+      if (typeof agentId !== 'string' || typeof enabled !== 'boolean') {
+        socket.emit('agent:error', { error: 'Parámetros inválidos para cambiar el estado del agente.' });
+        return;
+      }
       const agent = agentRegistry.getAgent(agentId);
       if (agent) {
         agent.enabled = enabled;
@@ -148,37 +156,65 @@ export function setupSocket(server, reasoningServiceInstance) {
       }
     });
 
-    socket.on('approve-patch', async ({ code }) => {
-      if (!code || typeof code !== 'string') {
-        socket.emit('healing-error', { message: 'El parche enviado está vacío o es inválido.' });
+    socket.on('propose-patch', async ({ code } = {}) => {
+      if (typeof code !== 'string' || !code.trim()) {
+        socket.emit('healing-error', { message: 'El parche enviado está vacío o no es válido.' });
         return;
       }
 
       try {
-        const { applyPatch } = await import('../controllers/healingController.js');
-        const result = await applyPatch(code);
-        socket.emit('patch-applied', result);
-        logger.info('[Socket] Parche aplicado', { socketId: socket.id });
-      } catch (err) {
-        logger.error('[Socket] Error aplicando parche', {
+        const { proposePatch } = await import('../controllers/healingController.js');
+        const proposal = proposePatch(code);
+        socket.emit('patch-proposed', proposal);
+        logger.info('[Socket] Propuesta de parche creada', {
           socketId: socket.id,
-          error: err.message,
+          proposalId: proposal.proposalId,
+          digest: proposal.digest,
+          expiresAt: proposal.expiresAt
+        });
+      } catch (err) {
+        logger.warn('[Socket] Propuesta de parche rechazada', {
+          socketId: socket.id,
+          error: err.message
         });
         socket.emit('healing-error', { message: err.message });
       }
     });
 
-    socket.on('rollback-skills', async () => {
+    socket.on('approve-patch', async ({ proposalId, digest } = {}) => {
+      if (typeof proposalId !== 'string' || typeof digest !== 'string') {
+        socket.emit('healing-error', {
+          message: 'Aprobación rechazada. Se requiere el ID y la huella SHA-256 de una propuesta vigente.'
+        });
+        return;
+      }
+
+      try {
+        const { approvePatch } = await import('../controllers/healingController.js');
+        const result = await approvePatch({ proposalId, digest });
+        socket.emit('patch-applied', result);
+        logger.warn('[Socket] Parche aprobado y aplicado', {
+          socketId: socket.id,
+          proposalId,
+          digest
+        });
+      } catch (err) {
+        logger.error('[Socket] Error aplicando parche aprobado', {
+          socketId: socket.id,
+          proposalId,
+          error: err.message
+        });
+        socket.emit('healing-error', { message: err.message });
+      }
+    });
+
+    socket.on('rollback-skills', async ({ confirmation } = {}) => {
       try {
         const { rollbackSkills } = await import('../controllers/healingController.js');
-        const result = await rollbackSkills();
+        const result = await rollbackSkills(confirmation);
         socket.emit('rollback-result', result);
-        logger.info('[Socket] Rollback aplicado', { socketId: socket.id });
+        logger.warn('[Socket] Rollback de skills solicitado', { socketId: socket.id });
       } catch (err) {
-        logger.error('[Socket] Error en rollback', {
-          socketId: socket.id,
-          error: err.message,
-        });
         socket.emit('healing-error', { message: err.message });
       }
     });
