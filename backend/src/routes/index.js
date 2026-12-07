@@ -16,6 +16,12 @@ const router = express.Router();
 // Los webhooks públicos se validan por sus propios mecanismos.
 router.use('/', webhookRoutes);
 
+// Los medios se resuelven en app.js y exigen firma HMAC temporal, no cookie de navegador.
+router.use((req, res, next) => {
+  if (req.path.startsWith('/media/')) return next('router');
+  next();
+});
+
 // Todo lo demás requiere una sesión de administrador validada por el servidor.
 router.use(requireAuth);
 router.use('/', agentRoutes);
