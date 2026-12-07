@@ -64,10 +64,10 @@ export async function readSkills() {
   return fs.readFile(SAFE_PATH, 'utf8');
 }
 
-export function proposePatch(newCode) {
+export function proposePatch(newCode, ownerId) {
   assertSafePath(SAFE_PATH);
   assertValidPatch(newCode);
-  const proposal = createPatchProposal(newCode);
+  const proposal = createPatchProposal(newCode, ownerId);
   return {
     proposalId: proposal.proposalId,
     digest: proposal.digest,
@@ -78,9 +78,9 @@ export function proposePatch(newCode) {
   };
 }
 
-export async function approvePatch({ proposalId, digest }) {
+export async function approvePatch({ proposalId, digest, ownerId }) {
   assertSafePath(SAFE_PATH);
-  const approvedCode = consumePatchApproval({ proposalId, digest });
+  const approvedCode = consumePatchApproval({ proposalId, digest, ownerId });
   if (!approvedCode) {
     throw new Error('Propuesta inexistente, vencida, alterada o ya utilizada. Generá una nueva propuesta.');
   }
