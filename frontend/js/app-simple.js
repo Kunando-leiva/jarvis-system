@@ -328,7 +328,7 @@ function sendMessage() {
   function connectSocket() {
     if (socket) return;
     
-    socket = io('http://localhost:5000');
+    socket = io({ withCredentials: true });
     
     socket.on('connect', function() {
   console.log('✅ Socket conectado');
@@ -955,10 +955,49 @@ socket.on('ai-response', function(data) {
     console.log('✅ JARVIS iniciado');
   }
 
+  async function authenticateAdmin() {
+    try {
+      const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin' });
+      if (sessionResponse.ok) return true;
+
+      const password = window.prompt('Acceso privado a JARVIS. Ingresá la contraseña de administrador:');
+      if (password === null) return false;
+
+      const loginResponse = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      const result = await loginResponse.json().catch(() => ({}));
+
+      if (!loginResponse.ok) {
+        window.alert(result.error || 'No se pudo iniciar sesión.');
+        return false;
+      }
+      return true;
+    } catch (error) {
+      console.error('[Auth] No se pudo validar la sesión:', error);
+      window.alert('No se pudo conectar con el servidor de autenticación.');
+      return false;
+    }
+  }
+
+  async function bootstrap() {
+    const authenticated = await authenticateAdmin();
+    if (authenticated) {
+      init();
+      return;
+    }
+
+    const status = document.getElementById('status-label');
+    if (status) status.textContent = 'ACCESO NO AUTORIZADO';
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', bootstrap);
   } else {
-    init();
+    bootstrap();
   }
 
 })();
