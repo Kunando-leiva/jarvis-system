@@ -37,6 +37,10 @@ Existing external service credentials are intentionally left unchanged for this 
 - Cognitive-memory ownership now uses the authenticated server identity instead of a client-supplied `userId`.
 - Existing memories stored under earlier browser-generated `userId` values are not migrated automatically; they remain in the database and need a reviewed migration to the new `admin` identity before expecting the old cognitive-memory history to appear.
 - The command center authenticates before initializing and connects Socket.IO to the same origin instead of hard-coded `localhost`.
+- Self-healing now uses a proposal/approval flow: SHA-256 digest, five-minute expiry, one-time token bound to the originating socket, code-size/syntax checks, sensitive-pattern rejection, mandatory atomic backup, atomic replacement, and explicit rollback confirmation.
+- The self-healing panel now displays the current file as read-only and asks for explicit confirmation before applying an exact proposal.
+- Agent requests validate message/context sizes; execution history is capped at 500 entries. Registry socket listeners are registered once per server rather than once per connection.
+- Execution plans that name an unknown tool now fail explicitly instead of receiving a generated AI response that could be mistaken for a successful tool execution.
 
 ## Important remaining work
 
@@ -44,7 +48,7 @@ Existing external service credentials are intentionally left unchanged for this 
 - Sessions are process-local and are invalidated by a server restart. This is suitable for the current single-instance development setup, not a multi-instance production deployment.
 - The legacy GET verification token remains unchanged in source for compatibility and must be moved to runtime configuration in a coordinated change. The Instagram webhook POST callbacks now enforce Meta signatures; set `META_APP_SECRET` before expecting them to process events.
 - Configure `MEDIA_SIGNING_SECRET` in the backend runtime; without it, local media publishing fails closed.
-- A GitHub Actions workflow runs isolated auth, media-signature and Meta-webhook-signature tests on Node.js 22.
+- A GitHub Actions workflow runs isolated auth, media-signature, Meta-webhook-signature and one-time patch-approval tests on Node.js 22.
 - Test signed media downloads with Meta, FFmpeg escaping, and add broader automated integration tests.
 - Review other standalone frontend entry points and all external callbacks before public deployment.
 
