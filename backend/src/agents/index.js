@@ -163,28 +163,25 @@ export class KillAgent extends BaseAgent {
     return tasks;
   }
 
-  async executeTask(task, context) {
+  async executeTask(task) {
+    // KILL aún no tiene un ejecutor de herramientas conectado. No simular éxito.
     return {
       task: task.description,
-      status: 'completed',
+      status: 'not_executed',
+      reason: 'No hay un ejecutor real asociado a esta tarea.',
       timestamp: new Date().toISOString()
     };
   }
 
   formatResults(text, results) {
-    const completed = results.filter(r => r.status === 'completed').length;
-    return `
-${text}
+    const executed = results.filter((item) => item.status === 'completed').length;
+    const pending = results.filter((item) => item.status === 'not_executed').length;
+    const failures = results.filter((item) => item.status === 'failed').length;
+    const summary = results.length === 0
+      ? 'No se detectaron tareas en el plan.'
+      : `Tareas ejecutadas: ${executed}/${results.length}. Pendientes sin ejecutor: ${pending}. Fallidas: ${failures}.`;
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-✅ RESULTADOS DE AUTOMATIZACIÓN:
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📊 Tareas completadas: ${completed}/${results.length}
-⏱️ Tiempo total: ~${results.length * 2} segundos
-
-💀 ¡MODO KILL COMPLETADO CON ÉXITO!
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-`;
+    return `${text}\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nESTADO DE KILL\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n${summary}\n\nKILL no marcará una tarea como completada hasta que una herramienta real confirme su ejecución.\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
   }
 }
 

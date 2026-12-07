@@ -13,6 +13,22 @@ const __dirname = path.dirname(__filename);
 const router = express.Router();
 const publisher = new InstagramPublishService();
 
+function resolveScheduledFile(filePath) {
+  if (typeof filePath !== 'string' || !filePath.trim()) {
+    throw new Error('Ruta de archivo inválida.');
+  }
+
+  const scheduledDirectory = path.resolve(publisher.vaultPath, 'Instagram_Content', 'Programados');
+  const resolvedPath = path.resolve(filePath);
+  const relativePath = path.relative(scheduledDirectory, resolvedPath);
+
+  if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath) || path.extname(resolvedPath).toLowerCase() !== '.md') {
+    throw new Error('El archivo debe estar dentro de Instagram_Content/Programados y ser Markdown.');
+  }
+
+  return resolvedPath;
+}
+
 // ─── VER CONTENIDO PROGRAMADO ────────────────────────────────
 router.get('/scheduled-content', async (req, res) => {
   try {
@@ -42,7 +58,8 @@ router.post('/publish-video', async (req, res) => {
   }
 
   try {
-    const content = fs.readFileSync(filePath, 'utf-8');
+    const safeFilePath = resolveScheduledFile(filePath);
+    const content = fs.readFileSync(safeFilePath, 'utf-8');
     const metadata = publisher.extractMetadata(content);
     
     if (!metadata) {
@@ -58,7 +75,7 @@ router.post('/publish-video', async (req, res) => {
       mediaType
     );
 
-    publisher.markAsPublished(filePath, result.postId, result.mediaId);
+    publisher.markAsPublished(safeFilePath, result.postId, result.mediaId);
 
     res.json({
       success: true,
@@ -148,7 +165,9 @@ router.post('/create-post', async (req, res) => {
       .replace(/[^a-z0-9_]/g, '')
       .slice(0, 50) + '_' + Date.now() + '.md';
     
-    const rutaArchivo = path.join('C:/Users/Soledad/Desktop/MiCerebroDigital/Instagram_Content/Programados', nombreArchivo);
+    const programadosPath = path.join(publisher.vaultPath, 'Instagram_Content', 'Programados');
+    fs.mkdirSync(programadosPath, { recursive: true });
+    const rutaArchivo = path.join(programadosPath, nombreArchivo);
     
     let contenido = '---\n';
     contenido += `titulo: "${titulo}"\n`;
@@ -180,7 +199,7 @@ router.post('/create-post', async (req, res) => {
     
     // 🔥 CREAR ARCHIVO DE RESPUESTAS PERSONALIZADAS
     if (palabras_clave && palabras_clave.length > 0 && respuestas) {
-      const respuestasPath = path.join('C:/Users/Soledad/Desktop/MiCerebroDigital/Instagram_Content/Respuestas_Personalizadas');
+      const respuestasPath = path.join(publisher.vaultPath, 'Instagram_Content', 'Respuestas_Personalizadas');
       
       if (!fs.existsSync(respuestasPath)) {
         fs.mkdirSync(respuestasPath, { recursive: true });

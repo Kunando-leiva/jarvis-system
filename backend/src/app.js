@@ -65,10 +65,18 @@ let reasoningServiceInstance = null;
 let queryPlannerInstance = null;
 let cognitiveMemoryInstance = null;
 let io = null;
+let initializationPromise = null;
 
 // ─── INICIALIZAR SERVICIOS ──────────────────────────────────────
 
-async function initializeServices() {
+function initializeServices() {
+  if (!initializationPromise) {
+    initializationPromise = initializeServicesOnce();
+  }
+  return initializationPromise;
+}
+
+async function initializeServicesOnce() {
   const traceId = createTraceContext().traceId;
   
   logger.info('[App] Inicializando servicios', { traceId });

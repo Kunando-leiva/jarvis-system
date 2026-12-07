@@ -237,17 +237,19 @@ async executePlan(plan, sessionId, options = {}) {
       }
     }
 
-    const finalResponse = responseText || 
-                         (results.length > 0 && results[0].success ? 
-                          results[0].result?.output || results[0].result : 
-                          'Procesado correctamente.');
+    const failedResult = results.find((item) => !item.success);
+    const status = failedResult ? (executed > 0 ? 'partial' : 'failed') : 'completed';
+    const finalResponse = failedResult
+      ? `La ejecución ${status === 'partial' ? 'quedó incompleta' : 'falló'} en el paso "${failedResult.step?.description || failedResult.step?.id || 'desconocido'}". ${failedResult.error || 'Error no especificado.'}`
+      : (responseText || (results[0]?.result?.output || results[0]?.result || 'Ejecución completada.'));
 
     return {
-      success: true,
+      success: status === 'completed',
+      status,
       response: finalResponse,
-      steps: steps,
-      executed: executed,
-      results: results,
+      steps,
+      executed,
+      results,
       planId: plan.id || plan.plan?.id || null,
       taskId: `task_${Date.now()}_${uuidv4().slice(0, 6)}`
     };
@@ -315,20 +317,13 @@ async executePlan(plan, sessionId, options = {}) {
       try {
         return await this.toolRegistry.execute(toolOrAgent, params, { traceId });
       } catch (error) {
-        // Si la herramienta falla, intentar con IA
-        logger.warn('[ExecutionService] Herramienta falló, usando IA como fallback', {
+        logger.error('[ExecutionService] La herramienta falló; se propaga el error real', {
           sessionId,
           traceId,
           tool: toolOrAgent,
           error: error.message,
         });
-        
-        const response = await this.aiProvider.generate({
-          prompt: `La herramienta ${toolOrAgent} falló con el error: ${error.message}. 
-                   Responde directamente al usuario sobre: ${params.query || params.text || 'la consulta'}`,
-          task: 'execution',
-        });
-        return response.text;
+        throw error;
       }
     }
     
