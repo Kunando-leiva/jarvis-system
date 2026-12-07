@@ -10,6 +10,7 @@ Configure these in the backend runtime (never commit their values):
 - `INSTAGRAM_BUSINESS_ID`: the Instagram professional account ID.
 - `VAULT_PATH`: absolute path to the Obsidian vault directory.
 - `MEDIA_BASE_URL`: public HTTPS base URL used by Meta to fetch local media.
+- `MEDIA_SIGNING_SECRET`: long random secret used to sign short-lived media URLs.
 - `META_GRAPH_API_VERSION`: optional Graph API version; defaults to `v18.0`.
 
 Existing external service credentials are intentionally left unchanged for this development phase. The old embedded value was removed from the current source, but may remain in earlier Git history. Rotation and history cleanup are deferred until the user schedules that maintenance.
@@ -30,7 +31,7 @@ Existing external service credentials are intentionally left unchanged for this 
 
 - Added `JARVIS_ADMIN_PASSWORD` as a separate administrator credential. It does not replace or modify Instagram, Meta, n8n, WhatsApp, or AI-provider credentials.
 - Added an in-memory, 12-hour administrator session issued through an `HttpOnly`, `SameSite=Strict` cookie. The password itself is never stored in browser storage.
-- Protected internal REST routes, media delivery, internal HTML pages, and the primary Socket.IO namespace.
+- Protected internal REST routes, internal HTML pages, and the primary Socket.IO namespace. Media URLs remain reachable by Meta but require a short-lived HMAC signature and are constrained to the configured media folders.
 - Kept Instagram webhook routes outside the administrator session middleware because Meta must be able to reach them. Their signature verification remains a separate required task.
 - Cognitive-memory ownership now uses the authenticated server identity instead of a client-supplied `userId`.
 - The command center authenticates before initializing and connects Socket.IO to the same origin instead of hard-coded `localhost`.
@@ -40,7 +41,8 @@ Existing external service credentials are intentionally left unchanged for this 
 - Configure `JARVIS_ADMIN_PASSWORD` in the backend runtime before using the protected dashboard. If it is missing, login fails closed with HTTP 503.
 - Sessions are process-local and are invalidated by a server restart. This is suitable for the current single-instance development setup, not a multi-instance production deployment.
 - Add webhook signature verification and remove the legacy verification token from source in a coordinated later change; its current value is deliberately not modified in this phase.
-- Complete media path/symlink review, test FFmpeg escaping, and add automated authentication and integration tests.
+- Configure `MEDIA_SIGNING_SECRET` in the backend runtime; without it, local media publishing fails closed.
+- Test signed media downloads with Meta, FFmpeg escaping, and add automated integration tests.
 - Review other standalone frontend entry points and all external callbacks before public deployment.
 
 ## Validation
