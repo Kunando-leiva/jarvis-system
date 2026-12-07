@@ -327,13 +327,19 @@ async executePlan(plan, sessionId, options = {}) {
       }
     }
     
-    // Fallback: usar IA directamente
+    // Si el plan nombra una herramienta inexistente, fallar de forma explícita.
+    // No convertir un error de ejecución en una respuesta generada que parezca éxito.
+    if (toolOrAgent) {
+      throw new Error(`Herramienta no registrada o no habilitada: ${toolOrAgent}`);
+    }
+
+    // Solo los pasos sin herramienta explícita pueden resolverse como respuesta de IA.
     const response = await this.aiProvider.generate({
       prompt: `El usuario pregunta sobre: ${params.query || params.text || description}`,
       systemPrompt: 'Eres JARVIS, asistente útil.',
       task: 'execution',
     });
-    
+
     return response.text;
   }
 
