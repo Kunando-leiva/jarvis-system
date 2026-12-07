@@ -16,7 +16,7 @@ class InstagramPublishService {
     this.igUserId = process.env.INSTAGRAM_BUSINESS_ID || '';
     this.baseUrl = `https://graph.facebook.com/${process.env.META_GRAPH_API_VERSION || 'v18.0'}`;
     this.vaultPath = process.env.VAULT_PATH || process.cwd();
-    this.publicUrl = (process.env.PUBLIC_MEDIA_BASE_URL || '').replace(/\\/$/, '');
+    this.publicUrl = (process.env.MEDIA_BASE_URL || '').replace(/\\/$/, '');
   }
 
   assertConfigured() {
@@ -273,7 +273,7 @@ class InstagramPublishService {
       console.log(`[Instagram Publish] Publicando imagen local: ${metadata.titulo}`);
       
       const fileName = path.basename(imagePath);
-      if (!this.publicUrl) throw new Error('PUBLIC_MEDIA_BASE_URL no está configurada.');
+      if (!this.publicUrl) throw new Error('MEDIA_BASE_URL no está configurada.');
       const publicImageUrl = `${this.publicUrl}/api/media/${encodeURIComponent(fileName)}`;
       
       console.log(`[Instagram Publish] URL pública: ${publicImageUrl}`);
@@ -332,7 +332,7 @@ class InstagramPublishService {
       const params = new URLSearchParams();
       params.append('media_type', 'REELS');
       const fileName = path.basename(videoPath);
-      if (!this.publicUrl) throw new Error('PUBLIC_MEDIA_BASE_URL no está configurada.');
+      if (!this.publicUrl) throw new Error('MEDIA_BASE_URL no está configurada.');
       const publicVideoUrl = `${this.publicUrl}/api/media/${encodeURIComponent(fileName)}`;
       params.append('video_url', publicVideoUrl);
       params.append('caption', this.buildCaption(metadata));
