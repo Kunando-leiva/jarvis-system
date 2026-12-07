@@ -556,8 +556,6 @@ const videoGenerator = new VideoGeneratorAgent();
 videoGenerator.setAgentRegistry(this); // Inyectar el registry
 this.register(videoGenerator);
 
-this.register(new GrowthMarketerAgent());
-this.register(new SystemMonitorAgent());
   }
 
   
@@ -598,9 +596,29 @@ this.register(new SystemMonitorAgent());
   }
 
   async processMessage(message, agentId, context = {}) {
+    if (typeof message !== 'string' || !message.trim() || message.length > 12000) {
+      throw new Error('El mensaje debe ser texto y no superar los 12.000 caracteres.');
+    }
+    if (!context || typeof context !== 'object' || Array.isArray(context)) {
+      throw new Error('El contexto del agente debe ser un objeto válido.');
+    }
+    let contextSize;
+    try {
+      contextSize = Buffer.byteLength(JSON.stringify(context), 'utf8');
+    } catch {
+      throw new Error('El contexto del agente no es serializable.');
+    }
+    if (contextSize > 24000) {
+      throw new Error('El contexto del agente supera el límite de 24 KB.');
+    }
+
     const agent = this.agents.get(agentId);
     if (!agent) {
       throw new Error(`Agente ${agentId} no encontrado`);
+    }
+
+    if (!agent.enabled) {
+      throw new Error(`El agente ${agentId} está deshabilitado y no puede recibir tareas.`);
     }
 
     const result = await agent.process(message, context);
@@ -613,6 +631,8 @@ this.register(new SystemMonitorAgent());
       response: result,
       status: agent.status
     });
+
+    if (this.history.length > 500) this.history.splice(0, this.history.length - 500);
 
     this.notify('message', {
       agentId,
