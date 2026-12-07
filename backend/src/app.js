@@ -409,7 +409,7 @@ app.use('/api', routes);
 
 // ─── HEALTH ────────────────────────────────────────────────────
 
-app.get('/health', (req, res) => {
+app.get('/health', requireAuth, (req, res) => {
   const serviceStatus = container.getStatus();
   const memoryStatus = memoryService.getStatus ? memoryService.getStatus() : { status: 'unknown' };
   const cognitiveStatus = cognitiveMemoryInstance ? {
