@@ -357,7 +357,7 @@ app.get('/api/media/:filename', (req, res) => {
   const expiresAt = Number(req.query.expires);
   const signature = req.query.signature;
 
-  if (path.basename(filename) !== filename || filename.includes('\\\\') ||
+  if (path.basename(filename) !== filename || filename.includes('\\') ||
       !verifyMediaSignature(filename, expiresAt, signature)) {
     return res.status(403).send('Enlace multimedia inválido o vencido');
   }
