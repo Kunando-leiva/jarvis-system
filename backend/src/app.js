@@ -34,6 +34,7 @@ import { ImpactResolver } from './resolvers/impactResolver.js';
 import { QueryPlanner } from './services/queryPlanner.js';
 import { KnowledgeQueryService } from './services/knowledgeQueryService.js';
 import { registerAuthRoutes, requireAuth, authenticateCookie } from './middleware/auth.js';
+import { verifyMediaSignature } from './middleware/mediaSignature.js';
 
 // ─── CONFIGURACIÓN ──────────────────────────────────────────────
 const app = express();
@@ -351,34 +352,55 @@ app.get('/', (req, res) => {
 
 // ─── MEDIA ─────────────────────────────────────────────────────
 
-app.get('/api/media/:filename', requireAuth, (req, res) => {
+app.get('/api/media/:filename', (req, res) => {
   const filename = req.params.filename;
-  
+  const expiresAt = Number(req.query.expires);
+  const signature = req.query.signature;
+
+  if (path.basename(filename) !== filename || filename.includes('\\\\') ||
+      !verifyMediaSignature(filename, expiresAt, signature)) {
+    return res.status(403).send('Enlace multimedia inválido o vencido');
+  }
+
   const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif', '.mp4', '.mov'];
   const ext = path.extname(filename).toLowerCase();
-  
+
   if (!allowedExtensions.includes(ext)) {
     logger.warn('[App] Extensión no permitida', { filename, ext });
     return res.status(403).send('Tipo de archivo no permitido');
   }
 
+  const vaultPath = process.env.VAULT_PATH || path.join(process.cwd(), 'vault');
   const basePaths = [
-    path.join(process.env.VAULT_PATH || 'C:/Users/Soledad/Desktop/MiCerebroDigital', 'videos'),
-    path.join(process.env.VAULT_PATH || 'C:/Users/Soledad/Desktop/MiCerebroDigital', 'img'),
+    path.join(vaultPath, 'videos'),
+    path.join(vaultPath, 'img'),
   ];
-  
+
   for (const basePath of basePaths) {
-    const filePath = path.join(basePath, filename);
-    if (fs.existsSync(filePath)) {
-      logger.debug('[App] Sirviendo archivo', { filename, basePath });
+    try {
+      const realBasePath = fs.realpathSync(basePath);
+      const candidatePath = path.join(realBasePath, filename);
+      if (!fs.existsSync(candidatePath)) continue;
+
+      const realFilePath = fs.realpathSync(candidatePath);
+      const relativePath = path.relative(realBasePath, realFilePath);
+      if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+        return res.status(403).send('Ruta multimedia no permitida');
+      }
+
+      logger.debug('[App] Sirviendo archivo firmado', { filename });
+      res.setHeader('Cache-Control', 'private, max-age=60');
       res.setHeader('ngrok-skip-browser-warning', 'true');
-      res.setHeader('User-Agent', 'Instagram-API');
-      return res.sendFile(filePath);
+      return res.sendFile(realFilePath);
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
+        logger.warn('[App] No se pudo resolver el archivo multimedia', { filename, error: error.message });
+      }
     }
   }
-  
+
   logger.warn('[App] Archivo no encontrado', { filename });
-  res.status(404).send('Archivo no encontrado');
+  return res.status(404).send('Archivo no encontrado');
 });
 
 // ─── RUTAS ─────────────────────────────────────────────────────
