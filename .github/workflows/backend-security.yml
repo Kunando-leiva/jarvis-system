@@ -8,6 +8,7 @@ on:
       - 'backend/test/**'
       - 'frontend/js/components/SelfHealing.js'
       - 'frontend/js/core/socket.js'
+      - 'frontend/command-center.html'
       - '.github/workflows/backend-security.yml'
   push:
     branches: [security/hardening-phase-1]
