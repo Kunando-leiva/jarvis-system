@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 const PROPOSAL_TTL_MS = 5 * 60 * 1000;
+const MAX_PENDING_PROPOSALS = 20;
 const proposals = new Map();
 
 export function createPatchProposal(code, now = Date.now()) {
@@ -13,6 +14,10 @@ export function createPatchProposal(code, now = Date.now()) {
 
   for (const [id, proposal] of proposals) {
     if (proposal.expiresAt <= now) proposals.delete(id);
+  }
+  while (proposals.size >= MAX_PENDING_PROPOSALS) {
+    const oldestId = proposals.keys().next().value;
+    proposals.delete(oldestId);
   }
   proposals.set(proposalId, { digest, code, expiresAt });
   return { proposalId, digest, expiresAt };
