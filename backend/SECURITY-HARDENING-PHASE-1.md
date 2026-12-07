@@ -9,7 +9,7 @@ Configure these in the backend runtime (never commit their values):
 - `INSTAGRAM_ACCESS_TOKEN`: a newly generated Meta access token.
 - `INSTAGRAM_BUSINESS_ID`: the Instagram professional account ID.
 - `VAULT_PATH`: absolute path to the Obsidian vault directory.
-- `PUBLIC_MEDIA_BASE_URL`: public HTTPS base URL used by Meta to fetch local media.
+- `MEDIA_BASE_URL`: public HTTPS base URL used by Meta to fetch local media.
 - `META_GRAPH_API_VERSION`: optional Graph API version; defaults to `v18.0`.
 
 The previously embedded Instagram token must be revoked/rotated in Meta. Removing it from the current source does not erase it from earlier Git history. Do not reuse it.
