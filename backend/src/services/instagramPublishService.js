@@ -2,6 +2,7 @@ import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
+import { createMediaSignature } from '../middleware/mediaSignature.js';
 
 function escapeDrawtext(value) {
   return String(value)
@@ -23,6 +24,13 @@ class InstagramPublishService {
     if (!this.accessToken || !this.igUserId) {
       throw new Error('Instagram no está configurado. Define INSTAGRAM_ACCESS_TOKEN e INSTAGRAM_BUSINESS_ID en el entorno.');
     }
+  }
+
+  getSignedMediaUrl(fileName) {
+    if (!this.publicUrl) throw new Error('MEDIA_BASE_URL no está configurada.');
+    const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+    const signature = createMediaSignature(fileName, expiresAt);
+    return `${this.publicUrl}/api/media/${encodeURIComponent(fileName)}?expires=${expiresAt}&signature=${signature}`;
   }
 
   /**
@@ -273,8 +281,7 @@ class InstagramPublishService {
       console.log(`[Instagram Publish] Publicando imagen local: ${metadata.titulo}`);
       
       const fileName = path.basename(imagePath);
-      if (!this.publicUrl) throw new Error('MEDIA_BASE_URL no está configurada.');
-      const publicImageUrl = `${this.publicUrl}/api/media/${encodeURIComponent(fileName)}`;
+      const publicImageUrl = this.getSignedMediaUrl(fileName);
       
       console.log(`[Instagram Publish] URL pública: ${publicImageUrl}`);
 
@@ -332,8 +339,7 @@ class InstagramPublishService {
       const params = new URLSearchParams();
       params.append('media_type', 'REELS');
       const fileName = path.basename(videoPath);
-      if (!this.publicUrl) throw new Error('MEDIA_BASE_URL no está configurada.');
-      const publicVideoUrl = `${this.publicUrl}/api/media/${encodeURIComponent(fileName)}`;
+      const publicVideoUrl = this.getSignedMediaUrl(fileName);
       params.append('video_url', publicVideoUrl);
       params.append('caption', this.buildCaption(metadata));
       params.append('share_to_feed', 'true');
