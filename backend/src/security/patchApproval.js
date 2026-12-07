@@ -1,0 +1,40 @@
+import crypto from 'node:crypto';
+
+const PROPOSAL_TTL_MS = 5 * 60 * 1000;
+const proposals = new Map();
+
+export function createPatchProposal(code, now = Date.now()) {
+  if (typeof code !== 'string' || !code.trim()) {
+    throw new TypeError('Patch must be a non-empty string');
+  }
+  const proposalId = crypto.randomBytes(24).toString('base64url');
+  const digest = crypto.createHash('sha256').update(code, 'utf8').digest('hex');
+  const expiresAt = now + PROPOSAL_TTL_MS;
+
+  for (const [id, proposal] of proposals) {
+    if (proposal.expiresAt <= now) proposals.delete(id);
+  }
+  proposals.set(proposalId, { digest, code, expiresAt });
+  return { proposalId, digest, expiresAt };
+}
+
+export function consumePatchApproval({ proposalId, digest }, now = Date.now()) {
+  if (typeof proposalId !== 'string' || typeof digest !== 'string') return null;
+  const proposal = proposals.get(proposalId);
+  if (!proposal) return null;
+
+  // Single-use even on a failed digest attempt.
+  proposals.delete(proposalId);
+  if (proposal.expiresAt <= now) return null;
+
+  const supplied = Buffer.from(digest, 'hex');
+  const expected = Buffer.from(proposal.digest, 'hex');
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+    return null;
+  }
+  return proposal.code;
+}
+
+export function clearPatchProposalsForTests() {
+  proposals.clear();
+}
