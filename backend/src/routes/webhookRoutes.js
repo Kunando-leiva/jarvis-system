@@ -13,9 +13,6 @@ router.get('/webhook/instagram-comment', (req, res) => {
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
   
-  console.log('[Webhook Verify] Mode:', mode);
-  console.log('[Webhook Verify] Token:', token);
-  console.log('[Webhook Verify] Challenge:', challenge);
   
   const VERIFY_TOKEN = 'Jarvisgideon';
   
