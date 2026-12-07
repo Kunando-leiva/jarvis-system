@@ -370,7 +370,7 @@ app.get('/api/media/:filename', (req, res) => {
     return res.status(403).send('Tipo de archivo no permitido');
   }
 
-  const vaultPath = process.env.VAULT_PATH || path.join(process.cwd(), 'vault');
+  const vaultPath = process.env.VAULT_PATH || process.cwd();
   const basePaths = [
     path.join(vaultPath, 'videos'),
     path.join(vaultPath, 'img'),
