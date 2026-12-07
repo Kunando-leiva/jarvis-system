@@ -34,6 +34,7 @@ Existing external service credentials are intentionally left unchanged for this 
 - Protected internal REST routes, internal HTML pages, and the primary Socket.IO namespace. Media URLs remain reachable by Meta but require a short-lived HMAC signature and are constrained to the configured media folders.
 - Kept Instagram webhook routes outside the administrator session middleware because Meta must be able to reach them. Their signature verification remains a separate required task.
 - Cognitive-memory ownership now uses the authenticated server identity instead of a client-supplied `userId`.
+- Existing memories stored under earlier browser-generated `userId` values are not migrated automatically; they remain in the database and need a reviewed migration to the new `admin` identity before expecting the old cognitive-memory history to appear.
 - The command center authenticates before initializing and connects Socket.IO to the same origin instead of hard-coded `localhost`.
 
 ## Important remaining work
