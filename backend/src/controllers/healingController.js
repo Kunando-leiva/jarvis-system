@@ -1,133 +1,112 @@
-// ============================================================
-// backend/src/controllers/healingController.js
-// Módulo 6: Self-Healing con cortafuegos Human-in-the-loop
-// ============================================================
+// Self-healing con propuesta, revisión y aprobación explícita de un solo uso.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import crypto from 'node:crypto';
+import { createPatchProposal, consumePatchApproval } from '../security/patchApproval.js';
 
-import fs from 'fs/promises';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import vm from 'vm';
-
-// ──────────────────────────────────────────────────────────────
-// REGLA 1 · CAJA FUERTE: ruta absoluta única permitida
-// El resolver parte siempre de la ubicación de este controlador,
-// sube dos niveles y apunta a services/skills.js.
-// Ningún otro path puede ser leído ni escrito por estas funciones.
-// ──────────────────────────────────────────────────────────────
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SAFE_PATH = path.resolve(__dirname, '..', 'services', 'skills.js');
-const BACKUP_PATH = SAFE_PATH + '.bak';
+const BACKUP_PATH = `${SAFE_PATH}.bak`;
+const MAX_CODE_BYTES = 256 * 1024;
 
-/**
- * Lanza un error si `targetPath` no coincide exactamente con SAFE_PATH.
- * Protege contra path-traversal y cualquier intento de la IA de apuntar a otro archivo.
- */
 function assertSafePath(targetPath) {
-  const resolved = path.resolve(targetPath);
-  if (resolved !== SAFE_PATH) {
-    throw new Error(
-      `[CORTAFUEGO] Acceso denegado. Ruta solicitada: "${resolved}". Solo se permite: "${SAFE_PATH}".`
-    );
+  if (path.resolve(targetPath) !== SAFE_PATH) {
+    throw new Error('[CORTAFUEGO] Ruta fuera del archivo permitido.');
   }
 }
 
-// ──────────────────────────────────────────────────────────────
-// REGLA 3 · PATIO CERRADO: validación sintáctica con vm.Script
-// ──────────────────────────────────────────────────────────────
+function assertValidPatch(code) {
+  if (typeof code !== 'string' || !code.trim()) {
+    throw new Error('El parche está vacío o no es texto.');
+  }
+  if (Buffer.byteLength(code, 'utf8') > MAX_CODE_BYTES) {
+    throw new Error('El parche supera el límite de 256 KB.');
+  }
 
-/**
- * Valida que `code` sea JavaScript sintácticamente correcto.
- * Usa vm.Script de Node.js (compilación sin ejecución) para detectar errores.
- * @param {string} code
- * @throws {Error} si la sintaxis es inválida
- */
-function assertValidSyntax(code) {
+  // skills.js es un script local, no un módulo. Se rechazan imports/exports
+  // para que la validación sintáctica no dependa de transformaciones externas.
+  if (/^\s*(?:import\s|export\s)/m.test(code)) {
+    throw new Error('skills.js no admite import/export; parche rechazado.');
+  }
+
+  const forbiddenPatterns = [
+    /process\s*\.\s*env/i,
+    /\b(?:API_KEY|ACCESS_TOKEN|CLIENT_SECRET|PRIVATE_KEY)\b/i,
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+    /\.env(?:\b|['"])/i
+  ];
+  if (forbiddenPatterns.some(pattern => pattern.test(code))) {
+    throw new Error('El parche contiene una referencia sensible prohibida.');
+  }
+
   try {
-    new vm.Script(code); // solo compila, nunca ejecuta
-  } catch (syntaxErr) {
-    throw new Error(`[SANDBOX] Código rechazado por error de sintaxis: ${syntaxErr.message}`);
+    new vm.Script(code, { filename: 'skills.js' });
+  } catch (error) {
+    throw new Error(`Código rechazado por error de sintaxis: ${error.message}`);
   }
 }
 
-// ──────────────────────────────────────────────────────────────
-// API pública del controlador
-// ──────────────────────────────────────────────────────────────
+async function atomicWrite(targetPath, content) {
+  const tempPath = `${targetPath}.${crypto.randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(tempPath, content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    await fs.rename(tempPath, targetPath);
+  } catch (error) {
+    await fs.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
+}
 
-/**
- * Lee el contenido actual de skills.js y lo devuelve como string.
- * Llamado por el evento 'request-skills'.
- * @returns {Promise<string>}
- */
 export async function readSkills() {
   assertSafePath(SAFE_PATH);
-  const content = await fs.readFile(SAFE_PATH, 'utf-8');
-  return content;
+  return fs.readFile(SAFE_PATH, 'utf8');
 }
 
-/**
- * Aplica un parche aprobado por el usuario sobre skills.js.
- * Ejecuta todos los cortafuegos antes de tocar el disco.
- *
- * Flujo:
- *  1. Valida que la ruta sea la permitida (Caja Fuerte)
- *  2. Valida sintaxis JavaScript (Patio Cerrado)
- *  3. Crea backup automático antes de escribir
- *  4. Escribe el nuevo contenido
- *
- * @param {string} newCode - Código propuesto por la IA y aprobado por el usuario
- * @returns {Promise<{ success: boolean, backupCreated: boolean, message: string }>}
- */
-export async function applyPatch(newCode) {
-  // ── Cortafuego 1: ruta ──
+export function proposePatch(newCode) {
   assertSafePath(SAFE_PATH);
-
-  // ── Cortafuego 2: .env y API keys nunca en el código ──
-  const forbidden = ['.env', 'process.env', 'API_KEY', 'SECRET'];
-  for (const token of forbidden) {
-    if (newCode.includes(token)) {
-      throw new Error(
-        `[CORTAFUEGO] El código propuesto contiene el término prohibido "${token}". Parche rechazado.`
-      );
-    }
-  }
-
-  // ── Cortafuego 3: sintaxis ──
-  assertValidSyntax(newCode);
-
-  // ── Backup automático ──
-  let backupCreated = false;
-  try {
-    const current = await fs.readFile(SAFE_PATH, 'utf-8');
-    await fs.writeFile(BACKUP_PATH, current, 'utf-8');
-    backupCreated = true;
-    console.log(`[Self-Healing] Backup creado en: ${BACKUP_PATH}`);
-  } catch (backupErr) {
-    console.warn('[Self-Healing] No se pudo crear backup:', backupErr.message);
-  }
-
-  // ── Escritura del parche ──
-  await fs.writeFile(SAFE_PATH, newCode, 'utf-8');
-  console.log(`[Self-Healing] Parche aplicado exitosamente en: ${SAFE_PATH}`);
-
+  assertValidPatch(newCode);
+  const proposal = createPatchProposal(newCode);
   return {
-    success: true,
-    backupCreated,
-    message: `Parche aplicado. ${backupCreated ? 'Backup guardado en skills.js.bak.' : 'Sin backup previo.'}`,
+    proposalId: proposal.proposalId,
+    digest: proposal.digest,
+    expiresAt: proposal.expiresAt,
+    bytes: Buffer.byteLength(newCode, 'utf8'),
+    preview: newCode.slice(0, 12000),
+    previewTruncated: newCode.length > 12000
   };
 }
 
-/**
- * Restaura skills.js desde el backup (.bak) si existe.
- * @returns {Promise<{ success: boolean, message: string }>}
- */
-export async function rollbackSkills() {
-  try {
-    const bak = await fs.readFile(BACKUP_PATH, 'utf-8');
-    assertValidSyntax(bak);
-    await fs.writeFile(SAFE_PATH, bak, 'utf-8');
-    console.log('[Self-Healing] Rollback aplicado desde backup.');
-    return { success: true, message: 'Rollback exitoso. skills.js restaurado desde backup.' };
-  } catch (err) {
-    return { success: false, message: `Rollback fallido: ${err.message}` };
+export async function approvePatch({ proposalId, digest }) {
+  assertSafePath(SAFE_PATH);
+  const approvedCode = consumePatchApproval({ proposalId, digest });
+  if (!approvedCode) {
+    throw new Error('Propuesta inexistente, vencida, alterada o ya utilizada. Generá una nueva propuesta.');
   }
+  assertValidPatch(approvedCode);
+
+  const current = await fs.readFile(SAFE_PATH, 'utf8');
+  // El backup es obligatorio: si no puede crearse, no se modifica el archivo.
+  await fs.writeFile(BACKUP_PATH, current, { encoding: 'utf8', mode: 0o600 });
+  await atomicWrite(SAFE_PATH, approvedCode);
+
+  return {
+    success: true,
+    backupCreated: true,
+    digest: crypto.createHash('sha256').update(approvedCode).digest('hex'),
+    message: 'Parche aprobado y aplicado. Backup previo verificado.'
+  };
+}
+
+export async function rollbackSkills(confirmation) {
+  assertSafePath(SAFE_PATH);
+  if (confirmation !== 'CONFIRM_ROLLBACK_SKILLS') {
+    throw new Error('Rollback bloqueado. Se requiere confirmación explícita.');
+  }
+
+  const backup = await fs.readFile(BACKUP_PATH, 'utf8');
+  assertValidPatch(backup);
+  await atomicWrite(SAFE_PATH, backup);
+  return { success: true, message: 'Rollback aplicado desde el backup validado.' };
 }
