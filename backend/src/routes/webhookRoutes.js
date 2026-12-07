@@ -4,6 +4,7 @@
 import express from 'express';
 import { procesarComentario } from '../controllers/commentController.js';
 import { procesarDM } from '../controllers/dmController.js';
+import { requireMetaWebhookSignature } from '../middleware/metaWebhookSignature.js';
 
 const router = express.Router();
 
@@ -26,9 +27,9 @@ router.get('/webhook/instagram-comment', (req, res) => {
 });
 
 // ─── COMENTARIOS (POST) ──────────────────────────────────────
-router.post('/webhook/instagram-comment', procesarComentario);
+router.post('/webhook/instagram-comment', requireMetaWebhookSignature, procesarComentario);
 
 // ─── DMS (POST) ──────────────────────────────────────────────
-router.post('/webhook/instagram-dm', procesarDM);
+router.post('/webhook/instagram-dm', requireMetaWebhookSignature, procesarDM);
 
 export default router;
