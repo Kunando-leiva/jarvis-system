@@ -73,8 +73,9 @@ export function proposePatch(newCode, ownerId) {
     digest: proposal.digest,
     expiresAt: proposal.expiresAt,
     bytes: Buffer.byteLength(newCode, 'utf8'),
-    preview: newCode.slice(0, 12000),
-    previewTruncated: newCode.length > 12000
+    // El límite total es 256 KB; mostrar el parche completo antes de habilitar aprobación.
+    preview: newCode,
+    previewTruncated: false
   };
 }
 
