@@ -62,5 +62,6 @@ test('ReasoningService preserves recent turns when interpreting a short follow-u
     'the current message must not be duplicated in the prompt'
   );
   assert.match(capturedMessages[0].content, /CONTINUIDAD CONVERSACIONAL/);
+  assert.match(capturedMessages[0].content, /no inventes/i);
   assert.equal(result.plan.steps[0].output, 'Entendido, te referís al color amarillo.');
 });
