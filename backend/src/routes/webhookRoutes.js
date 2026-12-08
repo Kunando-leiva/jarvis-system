@@ -4,6 +4,7 @@
 import express from 'express';
 import { procesarComentario } from '../controllers/commentController.js';
 import { procesarDM } from '../controllers/dmController.js';
+import { requireMetaWebhookSignature } from '../middleware/metaWebhookSignature.js';
 
 const router = express.Router();
 
@@ -13,11 +14,8 @@ router.get('/webhook/instagram-comment', (req, res) => {
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
   
-  console.log('[Webhook Verify] Mode:', mode);
-  console.log('[Webhook Verify] Token:', token);
-  console.log('[Webhook Verify] Challenge:', challenge);
   
-  const VERIFY_TOKEN = 'Jarvisgideon';
+  const VERIFY_TOKEN = process.env.INSTAGRAM_VERIFY_TOKEN || '';
   
   if (mode === 'subscribe' && token === VERIFY_TOKEN) {
     console.log('[Webhook Verify] ✅ Verificado correctamente');
@@ -29,9 +27,9 @@ router.get('/webhook/instagram-comment', (req, res) => {
 });
 
 // ─── COMENTARIOS (POST) ──────────────────────────────────────
-router.post('/webhook/instagram-comment', procesarComentario);
+router.post('/webhook/instagram-comment', requireMetaWebhookSignature, procesarComentario);
 
 // ─── DMS (POST) ──────────────────────────────────────────────
-router.post('/webhook/instagram-dm', procesarDM);
+router.post('/webhook/instagram-dm', requireMetaWebhookSignature, procesarDM);
 
 export default router;

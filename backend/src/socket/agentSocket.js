@@ -2,8 +2,11 @@
 // Socket.io para comunicación en tiempo real con agentes
 
 import { agentRegistry } from '../agents/index.js';
+import { requireSocketAuth } from '../middleware/auth.js';
 
 export function setupAgentSocket(io) {
+  // También protege este punto de entrada si en el futuro se monta sobre otro servidor Socket.IO.
+  io.use(requireSocketAuth);
   io.on('connection', (socket) => {
     console.log(`[Socket] Agente conectado: ${socket.id}`);
 

@@ -1,0 +1,112 @@
+name: Backend security tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/src/**'
+      - 'backend/server.js'
+      - 'backend/package.json'
+      - 'backend/package-lock.json'
+      - 'backend/test/**'
+      - 'frontend/js/components/SelfHealing.js'
+      - 'frontend/js/core/socket.js'
+      - 'frontend/command-center.html'
+      - '.github/workflows/backend-security.yml'
+  push:
+    branches: [security/hardening-phase-1]
+    paths:
+      - 'backend/src/**'
+      - 'backend/server.js'
+      - 'backend/package.json'
+      - 'backend/package-lock.json'
+      - 'backend/test/**'
+      - 'frontend/js/components/SelfHealing.js'
+      - 'frontend/js/core/socket.js'
+      - 'frontend/command-center.html'
+      - '.github/workflows/backend-security.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  security-regression-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check backend JavaScript syntax
+        working-directory: backend
+        run: |
+          node --check server.js
+          find src test -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+
+      - name: Boot backend and verify authenticated health
+        working-directory: backend
+        env:
+          NODE_ENV: test
+          PORT: '5123'
+          JARVIS_ADMIN_PASSWORD: ci-only-password
+          MEDIA_SIGNING_SECRET: ci-only-media-secret-not-for-production
+          INSTAGRAM_VERIFY_TOKEN: ci-only-verify-token
+          ENABLE_INSTAGRAM_AUTO_PUBLISH: 'false'
+          ENABLE_N8N_STARTUP_TRIGGER: 'false'
+          ENABLE_N8N_ACTIONS: 'false'
+          ALLOW_EPHEMERAL_MEMORY: 'false'
+          VAULT_PATH: ${{ runner.temp }}/jarvis-vault
+        run: |
+          mkdir -p "$VAULT_PATH"
+          node server.js > "$RUNNER_TEMP/jarvis-startup.log" 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            kill "$SERVER_PID" 2>/dev/null || true
+            wait "$SERVER_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          READY=0
+          for attempt in $(seq 1 90); do
+            STATUS=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5123/api/auth/session || true)
+            if [ "$STATUS" = "401" ]; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat "$RUNNER_TEMP/jarvis-startup.log"
+              exit 1
+            fi
+            sleep 2
+          done
+
+          if [ "$READY" != "1" ]; then
+            cat "$RUNNER_TEMP/jarvis-startup.log"
+            echo "JARVIS no respondió dentro del tiempo esperado"
+            exit 1
+          fi
+
+          LOGIN=$(curl -fsS -c "$RUNNER_TEMP/jarvis-cookies.txt" \
+            -H 'Content-Type: application/json' \
+            -d '{"password":"ci-only-password"}' \
+            http://127.0.0.1:5123/api/auth/login)
+          echo "$LOGIN" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{if(JSON.parse(s).success!==true)process.exit(1)})"
+
+          HEALTH=$(curl -fsS -b "$RUNNER_TEMP/jarvis-cookies.txt" http://127.0.0.1:5123/health)
+          echo "$HEALTH" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const h=JSON.parse(s);if(h.status!=='ok'||!h.reasoningService||h.memory?.status==='degraded')process.exit(1)})"
+
+          echo "JARVIS inició, autenticó el administrador y respondió /health."
+
+      - name: Run isolated security tests
+        working-directory: backend
+        run: node --test test/auth.test.js test/mediaSignature.test.js test/metaWebhookSignature.test.js test/patchApproval.test.js test/healingController.test.js test/reasoningContext.test.js

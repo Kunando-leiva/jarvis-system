@@ -1,15 +1,36 @@
 import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
-import FormData from 'form-data';
+import { execFileSync } from 'child_process';
+import { createMediaSignature } from '../middleware/mediaSignature.js';
+
+function escapeDrawtext(value) {
+  return String(value)
+    .replace(/([\\':,%\[\]])/g, '\\$1')
+    .replace(/[\r\n]+/g, ' ');
+}
 
 class InstagramPublishService {
   constructor() {
-    this.accessToken = process.env.INSTAGRAM_ACCESS_TOKEN || 'EAAOunkDS8VcBSLpHAfO4MOKpUjGmtRJBezpYLZAAXCOdyGeZC6UjeqgGZBRjvm5yyLX6OZCrRA01c7sUz1SG3xp8QdZAvQXYNr6akoctMm4SDcohWDarv2zDSnjlPYnMgwhXNgvADuHsvRUbFNVNahWg1Sv1LowsBoG04fCd5s4uVG3S9QIKU8yJZBlhtOJdmR';
-    this.igUserId = '17841415579405374';
-    this.baseUrl = 'https://graph.facebook.com/v18.0';
-    this.vaultPath = 'C:/Users/Soledad/Desktop/MiCerebroDigital';
-    this.publicUrl = 'https://untrue-drainage-cahoots.ngrok-free.dev';
+    // Las credenciales deben configurarse en el entorno, nunca en el repositorio.
+    this.accessToken = process.env.INSTAGRAM_ACCESS_TOKEN || '';
+    this.igUserId = process.env.INSTAGRAM_BUSINESS_ID || '';
+    this.baseUrl = `https://graph.facebook.com/${process.env.META_GRAPH_API_VERSION || 'v18.0'}`;
+    this.vaultPath = process.env.VAULT_PATH || process.cwd();
+    this.publicUrl = (process.env.MEDIA_BASE_URL || '').replace(/\/$/, '');
+  }
+
+  assertConfigured() {
+    if (!this.accessToken || !this.igUserId) {
+      throw new Error('Instagram no está configurado. Define INSTAGRAM_ACCESS_TOKEN e INSTAGRAM_BUSINESS_ID en el entorno.');
+    }
+  }
+
+  getSignedMediaUrl(fileName) {
+    if (!this.publicUrl) throw new Error('MEDIA_BASE_URL no está configurada.');
+    const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+    const signature = createMediaSignature(fileName, expiresAt);
+    return `${this.publicUrl}/api/media/${encodeURIComponent(fileName)}?expires=${expiresAt}&signature=${signature}`;
   }
 
   /**
@@ -125,6 +146,7 @@ class InstagramPublishService {
    * PUBLICAR MEDIO (punto de entrada principal)
    */
   async publishMedia(metadata, mediaPath, mediaType) {
+    this.assertConfigured();
     console.log(`[Instagram Publish] Tipo: ${mediaType}`);
     
     // URL externa de video
@@ -259,7 +281,7 @@ class InstagramPublishService {
       console.log(`[Instagram Publish] Publicando imagen local: ${metadata.titulo}`);
       
       const fileName = path.basename(imagePath);
-      const publicImageUrl = `${this.publicUrl}/api/media/${fileName}`;
+      const publicImageUrl = this.getSignedMediaUrl(fileName);
       
       console.log(`[Instagram Publish] URL pública: ${publicImageUrl}`);
 
@@ -317,20 +339,18 @@ class InstagramPublishService {
       const params = new URLSearchParams();
       params.append('media_type', 'REELS');
       const fileName = path.basename(videoPath);
-      const publicVideoUrl = `${this.publicUrl}/api/media/${fileName}`;
+      const publicVideoUrl = this.getSignedMediaUrl(fileName);
       params.append('video_url', publicVideoUrl);
       params.append('caption', this.buildCaption(metadata));
       params.append('share_to_feed', 'true');
       params.append('access_token', this.accessToken);
 
-       // 🔥 PORTADA PERSONALIZADA
-    if (metadata.cover_url) {
-      formData.append('cover_url', metadata.cover_url);
-      console.log(`[Instagram Publish] ✅ Portada personalizada: ${metadata.cover_url}`);
-    } else if (metadata.thumb_offset) {
-      formData.append('thumb_offset', metadata.thumb_offset);
-      console.log(`[Instagram Publish] ✅ Portada en fotograma: ${metadata.thumb_offset}ms`);
-    }
+      // Los parámetros opcionales se agregan al mismo formulario URL-encoded.
+      if (metadata.cover_url) {
+        params.append('cover_url', metadata.cover_url);
+      } else if (metadata.thumb_offset !== undefined && metadata.thumb_offset !== null && metadata.thumb_offset !== '') {
+        params.append('thumb_offset', String(metadata.thumb_offset));
+      }
 
       console.log('[Instagram Publish] Subiendo Reel...');
       const containerResponse = await axios.post(containerUrl, params.toString(), {
@@ -374,16 +394,16 @@ class InstagramPublishService {
       
       const tempImagePath = path.join(this.vaultPath, 'videos', `temp_${Date.now()}.jpg`);
       
-      const { execSync } = await import('child_process');
-      const text = (metadata.descripcion || metadata.titulo || 'Publicación').replace(/'/g, "\\'");
-      
-      const ffmpegCmd = `ffmpeg -f lavfi -i color=c=navy:size=1080x1080:duration=1 -vf "drawtext=text='${text}':fontcolor=white:fontsize=60:x=(w-text_w)/2:y=(h-text_h)/2:fontfile='C\\\\:/Windows/Fonts/Arial.ttf'" -frames:v 1 -c:v mjpeg -q:v 2 "${tempImagePath}"`;
-      
+      const text = metadata.descripcion || metadata.titulo || 'Publicación';
+      const drawtext = `drawtext=text='${escapeDrawtext(text)}':fontcolor=white:fontsize=60:x=(w-text_w)/2:y=(h-text_h)/2`;
+      const baseArgs = ['-f', 'lavfi', '-i', 'color=c=navy:size=1080x1080:duration=1'];
+
       try {
-        execSync(ffmpegCmd, { stdio: 'ignore' });
-      } catch (error) {
-        const simpleCmd = `ffmpeg -f lavfi -i color=c=navy:size=1080x1080:duration=1 -frames:v 1 -c:v mjpeg -q:v 2 "${tempImagePath}"`;
-        execSync(simpleCmd, { stdio: 'ignore' });
+        // execFileSync no invoca un shell: el texto del usuario no puede inyectar comandos.
+        execFileSync('ffmpeg', [...baseArgs, '-vf', drawtext, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '2', tempImagePath], { stdio: 'ignore' });
+      } catch (renderError) {
+        // Fallback seguro: generar un fondo sin texto si FFmpeg no acepta el filtro.
+        execFileSync('ffmpeg', [...baseArgs, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '2', tempImagePath], { stdio: 'ignore' });
       }
       
       const result = await this.publishImage(metadata, tempImagePath);

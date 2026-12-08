@@ -29,84 +29,6 @@ import { voiceManager } from './modules/voice.js';
 // frontend/js/app-simple.js
 // AGREGAR DESPUÉS DE initSession()
 
-// ============================================================
-// 🧠 userId PERSISTENTE
-// ============================================================
-function initUserId() {
-  let userId = localStorage.getItem('jarvis_user_id');
-  if (!userId) {
-    userId = 'user_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
-    localStorage.setItem('jarvis_user_id', userId);
-    console.log('[JARVIS] 🆔 Nuevo userId creado:', userId);
-  } else {
-    console.log('[JARVIS] 🆔 userId restaurado:', userId);
-  }
-  return userId;
-}
-
-const USER_ID = initUserId();
-
-// ============================================================
-// 🧠 COGNITIVE MEMORY - FUNCIONES
-// ============================================================
-
-async function saveToCognitiveMemory(text, type = 'user') {
-  try {
-    const response = await fetch('/api/memory/cognitive/extract-and-save', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        text: text,
-        userId: USER_ID,
-        sessionId: SESSION_ID,
-        tags: [type, 'chat']
-      })
-    });
-    
-    const result = await response.json();
-    
-    if (result.success && result.count > 0) {
-      console.log(`[CognitiveMemory] ✅ ${result.count} hechos extraídos:`, 
-        result.facts.map(f => `${f.type}: ${f.metadata?.value || f.content}`).join(', ')
-      );
-    }
-    
-    return result;
-  } catch (error) {
-    console.error('[CognitiveMemory] Error guardando:', error);
-    return null;
-  }
-}
-
-async function loadPersonalInfo() {
-  try {
-    const response = await fetch(`/api/memory/cognitive/personal-info?userId=${USER_ID}`);
-    const result = await response.json();
-    
-    if (result.success && result.info && Object.keys(result.info).length > 0) {
-      const infoSummary = Object.entries(result.info)
-        .map(([key, value]) => {
-          const displayKey = key.replace(/_/g, ' ');
-          return `• ${displayKey}: ${value}`;
-        })
-        .join('\n');
-      
-      setTimeout(() => {
-        displayMessage(
-          `🧠 **JARVIS recuerda de ti:**\n\n${infoSummary}\n\n💡 Puedes preguntarme "¿Cómo me llamo?" o "¿Cuál es mi color favorito?"`,
-          'system'
-        );
-      }, 1000);
-      
-      console.log('[CognitiveMemory] 📖 Información personal cargada:', result.info);
-    }
-  } catch (error) {
-    console.error('[CognitiveMemory] Error cargando info personal:', error);
-  }
-}
-
   // ============================================================
   // VARIABLES GLOBALES
   // ============================================================
@@ -307,14 +229,10 @@ function sendMessage() {
   
   displayMessage(text, 'user');
   
-  // ✅ GUARDAR EN COGNITIVE MEMORY
-  saveToCognitiveMemory(text, 'user');
-  
   if (socket) {
     // ✅ ENVIAR OBJETO CON userId Y sessionId
     socket.emit('user-message', {
       message: text,
-      userId: USER_ID,
       sessionId: SESSION_ID
     });
   }
@@ -328,14 +246,13 @@ function sendMessage() {
   function connectSocket() {
     if (socket) return;
     
-    socket = io('http://localhost:5000');
+    socket = io({ withCredentials: true });
     
     socket.on('connect', function() {
   console.log('✅ Socket conectado');
   
   // ✅ IDENTIFICARSE CON userId Y sessionId
   socket.emit('identify', {
-    userId: USER_ID,
     sessionId: SESSION_ID
   });
   
@@ -366,11 +283,6 @@ socket.on('ai-response', function(data) {
     const role = provider.toLowerCase();
     
     displayMessage(data.text, role);
-    
-    // ✅ GUARDAR RESPUESTA EN COGNITIVE MEMORY
-    if (role !== 'system' && data.text.length > 10) {
-      saveToCognitiveMemory(data.text, 'response');
-    }
     
     if (sphereMaterial) {
       sphereMaterial.color.setHex(0x00e5ff);
@@ -955,10 +867,49 @@ socket.on('ai-response', function(data) {
     console.log('✅ JARVIS iniciado');
   }
 
+  async function authenticateAdmin() {
+    try {
+      const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin' });
+      if (sessionResponse.ok) return true;
+
+      const password = window.prompt('Acceso privado a JARVIS. Ingresá la contraseña de administrador:');
+      if (password === null) return false;
+
+      const loginResponse = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      const result = await loginResponse.json().catch(() => ({}));
+
+      if (!loginResponse.ok) {
+        window.alert(result.error || 'No se pudo iniciar sesión.');
+        return false;
+      }
+      return true;
+    } catch (error) {
+      console.error('[Auth] No se pudo validar la sesión:', error);
+      window.alert('No se pudo conectar con el servidor de autenticación.');
+      return false;
+    }
+  }
+
+  async function bootstrap() {
+    const authenticated = await authenticateAdmin();
+    if (authenticated) {
+      init();
+      return;
+    }
+
+    const status = document.getElementById('status-label');
+    if (status) status.textContent = 'ACCESO NO AUTORIZADO';
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', bootstrap);
   } else {
-    init();
+    bootstrap();
   }
 
 })();

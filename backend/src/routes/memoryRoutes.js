@@ -101,7 +101,8 @@ router.get('/memory/state', async (req, res) => {
 
 // ─── GUARDAR EN MEMORIA COGNITIVA ──────────────────────────
 router.post('/memory/cognitive/remember', async (req, res) => {
-  const { content, type, userId, sessionId, importance, tags } = req.body;
+  const { content, type, sessionId, importance, tags } = req.body;
+  const userId = req.auth.userId;
   
   if (!content) {
     return res.status(400).json({ error: 'Se requiere content' });
@@ -144,7 +145,8 @@ router.post('/memory/cognitive/remember', async (req, res) => {
 
 // ─── RECORDAR DE MEMORIA COGNITIVA ──────────────────────────
 router.get('/memory/cognitive/recall', async (req, res) => {
-  const { query, userId, sessionId, limit } = req.query;
+  const { query, sessionId, limit } = req.query;
+  const userId = req.auth.userId;
   
   if (!query) {
     return res.status(400).json({ error: 'Se requiere query' });
@@ -180,7 +182,8 @@ router.get('/memory/cognitive/recall', async (req, res) => {
 
 // ─── OBTENER CONTEXTO COGNITIVO ─────────────────────────────
 router.get('/memory/cognitive/context', async (req, res) => {
-  const { userId, sessionId, limit } = req.query;
+  const { sessionId, limit } = req.query;
+  const userId = req.auth.userId;
   
   if (!userId) {
     return res.status(400).json({ error: 'Se requiere userId' });
@@ -245,7 +248,8 @@ router.post('/memory/cognitive/extract-facts', async (req, res) => {
 
 // ─── EXTRAER Y GUARDAR HECHOS AUTOMÁTICAMENTE ──────────────
 router.post('/memory/cognitive/extract-and-save', async (req, res) => {
-  const { text, userId, sessionId, tags } = req.body;
+  const { text, sessionId, tags } = req.body;
+  const userId = req.auth.userId;
   
   if (!text) {
     return res.status(400).json({ error: 'Se requiere text' });
@@ -286,7 +290,8 @@ router.post('/memory/cognitive/extract-and-save', async (req, res) => {
 
 // ─── RESUMEN DE CONVERSACIÓN COGNITIVA ──────────────────────
 router.get('/memory/cognitive/summary', async (req, res) => {
-  const { userId, sessionId } = req.query;
+  const { sessionId } = req.query;
+  const userId = req.auth.userId;
   
   if (!userId) {
     return res.status(400).json({ error: 'Se requiere userId' });
@@ -317,7 +322,8 @@ router.get('/memory/cognitive/summary', async (req, res) => {
 
 // ─── LISTAR MEMORIAS POR TIPO ────────────────────────────────
 router.get('/memory/cognitive/by-type', async (req, res) => {
-  const { type, userId, sessionId, limit } = req.query;
+  const { type, sessionId, limit } = req.query;
+  const userId = req.auth.userId;
   
   if (!type) {
     return res.status(400).json({ error: 'Se requiere type' });
@@ -358,7 +364,8 @@ router.get('/memory/cognitive/by-type', async (req, res) => {
 
 // ─── ÚLTIMAS MEMORIAS DE UNA SESIÓN ─────────────────────────
 router.get('/memory/cognitive/latest', async (req, res) => {
-  const { userId, sessionId, limit } = req.query;
+  const { sessionId, limit } = req.query;
+  const userId = req.auth.userId;
   
   if (!userId) {
     return res.status(400).json({ error: 'Se requiere userId' });
@@ -442,7 +449,8 @@ router.get('/memory/cognitive/metrics', async (req, res) => {
 
 // ─── OBTENER INFORMACIÓN PERSONAL ───────────────────────────
 router.get('/memory/cognitive/personal-info', async (req, res) => {
-  const { userId } = req.query;
+  
+  const userId = req.auth.userId;
 
   if (!userId) {
     return res.status(400).json({ error: 'Se requiere userId' });
@@ -470,7 +478,8 @@ router.get('/memory/cognitive/personal-info', async (req, res) => {
 
 // ─── RECUPERAR POR CLAVE (DETERMINISTA) ─────────────────────
 router.get('/memory/cognitive/by-key', async (req, res) => {
-  const { key, userId, sessionId } = req.query;
+  const { key, sessionId } = req.query;
+  const userId = req.auth.userId;
 
   if (!key) {
     return res.status(400).json({ error: 'Se requiere key' });
@@ -504,7 +513,8 @@ router.get('/memory/cognitive/by-key', async (req, res) => {
 
 // ─── LIMPIAR MEMORIA COGNITIVA DE UNA SESIÓN ────────────────
 router.delete('/memory/cognitive/clear-session', async (req, res) => {
-  const { userId, sessionId } = req.query;
+  const { sessionId } = req.query;
+  const userId = req.auth.userId;
   
   if (!userId) {
     return res.status(400).json({ error: 'Se requiere userId' });
