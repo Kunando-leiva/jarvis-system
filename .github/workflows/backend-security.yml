@@ -6,6 +6,8 @@ on:
     paths:
       - 'backend/src/**'
       - 'backend/server.js'
+      - 'backend/package.json'
+      - 'backend/package-lock.json'
       - 'backend/test/**'
       - 'frontend/js/components/SelfHealing.js'
       - 'frontend/js/core/socket.js'
