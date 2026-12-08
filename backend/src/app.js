@@ -187,23 +187,39 @@ async function initializeServicesOnce() {
     // ⭐ WRAPPER PARA AI PROVIDER
     // ═══════════════════════════════════════════════════════════════
     const aiProviderWrapper = {
-      chat: async ({ messages, sessionId, temperature, maxTokens }) => {
-        const userMessage = messages.find(m => m.role === 'user')?.content || '';
-        const systemMessage = messages.find(m => m.role === 'system')?.content || '';
-        const lastMessage = messages[messages.length - 1]?.content || '';
-        const finalPrompt = userMessage || lastMessage;
-        
+      chat: async ({ messages = [], sessionId, temperature, maxTokens }) => {
+        // El proveedor actual recibe prompt + systemPrompt, no un array de mensajes.
+        // Convertimos el historial completo a un transcript para no perder los turnos previos.
+        const systemMessage = messages
+          .filter(message => message?.role === 'system' && typeof message.content === 'string')
+          .map(message => message.content.trim())
+          .filter(Boolean)
+          .join('\n\n');
+
+        const conversationMessages = messages
+          .filter(message => message && ['user', 'assistant'].includes(message.role) &&
+            typeof message.content === 'string' && message.content.trim())
+          .slice(-14);
+
+        const conversationTranscript = conversationMessages
+          .map(message => `${message.role === 'assistant' ? 'J.A.R.V.I.S.' : 'USUARIO'}: ${message.content.trim()}`)
+          .join('\n\n');
+
+        const finalPrompt = conversationTranscript ||
+          messages[messages.length - 1]?.content ||
+          '';
+
         const response = await aiProvider.generate({
-          prompt: systemMessage + '\n\n' + finalPrompt,
+          prompt: finalPrompt,
           systemPrompt: systemMessage,
-          userPrompt: finalPrompt,
           sessionId,
           temperature: temperature || 0.3,
           maxTokens: maxTokens || 2000,
           task: 'reasoning'
         });
-        
-        return response;
+
+        // ReasoningService espera texto para convertirlo en un plan.
+        return typeof response === 'string' ? response : (response?.text || '');
       },
       initialize: async () => {
         if (typeof aiProvider.initialize === 'function') {
