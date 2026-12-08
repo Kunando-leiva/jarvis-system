@@ -16,7 +16,10 @@ async function startServer() {
 
   try {
     // Inicializar servicios (memoria, razonamiento, ejecución, etc.)
-    await initializeServices();
+    const initialized = await initializeServices();
+    if (!initialized) {
+      throw new Error('Los servicios principales no se inicializaron. JARVIS no se pondrá a escuchar en un estado incompleto.');
+    }
     
     // Arrancar servidor
     server.listen(PORT, () => {
