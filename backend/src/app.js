@@ -445,7 +445,8 @@ app.get('/health', requireAuth, (req, res) => {
 
 const publisher = new InstagramPublishService();
 
-cron.schedule('*/5 * * * *', async () => {
+if (process.env.ENABLE_INSTAGRAM_AUTO_PUBLISH === 'true') {
+  cron.schedule('*/5 * * * *', async () => {
   logger.info('[Cron] Revisando contenido programado...');
   
   try {
@@ -497,12 +498,15 @@ cron.schedule('*/5 * * * *', async () => {
     });
   }
 });
-
-logger.info('[Cron] Sistema de publicación automática activado');
+  logger.info('[Cron] Sistema de publicación automática activado');
+} else {
+  logger.info('[Cron] Publicación automática desactivada (ENABLE_INSTAGRAM_AUTO_PUBLISH != true)');
+}
 
 // ─── EJECUTAR N8N AL INICIAR ──────────────────────────────────
 
-setTimeout(async () => {
+if (process.env.ENABLE_N8N_STARTUP_TRIGGER === 'true') {
+  setTimeout(async () => {
   try {
     logger.info('[N8n] Solicitando revisión de comentarios...');
     await axios.post('http://localhost:5678/webhook/trigger-comments', {
@@ -515,7 +519,10 @@ setTimeout(async () => {
       error: error.message,
     });
   }
-}, 3000);
+  }, 3000);
+} else {
+  logger.info('[N8n] Disparador de inicio desactivado (ENABLE_N8N_STARTUP_TRIGGER != true)');
+}
 
 // ════════════════════════════════════════════════════════════
 // ⭐ INICIALIZAR SERVICIOS Y SOCKET - SIN LISTEN
