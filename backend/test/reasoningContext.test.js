@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ReasoningService } from '../src/services/reasoningService.js';
 
-test('ReasoningService preserves recent turns when interpreting a short follow-up', async () => {
+test('ReasoningService preserves recent turns when interpreting a short follow-up', async () => { // regression: short replies must retain their antecedent
   const history = [
     { role: 'user', content: '¿Cuál es tu color favorito?' },
     { role: 'assistant', content: 'Todavía no tengo ese dato. ¿Cuál es?' },
