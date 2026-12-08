@@ -83,10 +83,16 @@ export function setupSocket(server, reasoningServiceInstance) {
     socket.sessionId = null;
 
     // ─── IDENTIFICACIÓN DEL USUARIO ────────────────────────────
-    socket.on('identify', (data) => {
+    socket.on('identify', (data = {}) => {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
+      const requestedSessionId = data.sessionId;
+      socket.sessionId = typeof requestedSessionId === 'string' &&
+        /^[A-Za-z0-9._:-]{1,128}$/.test(requestedSessionId)
+        ? requestedSessionId
+        : `session_${Date.now()}`;
+
       // La identidad proviene exclusivamente de la cookie autenticada.
       socket.userId = socket.data.auth.userId;
-      socket.sessionId = data.sessionId || `session_${Date.now()}`;
       
       logger.info('[Socket] Usuario identificado', {
         socketId: socket.id,
@@ -236,6 +242,7 @@ export function setupSocket(server, reasoningServiceInstance) {
     // ─── MENSAJE DE USUARIO (FLUJO PRINCIPAL) ──────────────────
     // ✅ SOPORTA TANTO STRING COMO OBJETO CON userId Y sessionId
     socket.on('user-message', async (message, options = {}) => {
+      if (!options || typeof options !== 'object' || Array.isArray(options)) options = {};
       // Ejecutar con traceId para trazabilidad completa
       await withTraceContext(async (context) => {
         const traceId = context.traceId;
@@ -254,7 +261,25 @@ export function setupSocket(server, reasoningServiceInstance) {
           sessionId = options.sessionId || socket.sessionId || `session_${Date.now()}`;
         }
         
-        // Si no hay userId, usar el del socket o generar uno
+        if (typeof message !== 'string' || !message.trim() || message.length > 12000) {
+          socket.emit('ai-response', {
+            text: 'El mensaje está vacío o supera el límite de 12.000 caracteres.',
+            provider: 'validation',
+            fallback: true,
+          });
+          return;
+        }
+
+        if (typeof sessionId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(sessionId)) {
+          socket.emit('ai-response', {
+            text: 'El identificador de sesión no es válido.',
+            provider: 'validation',
+            fallback: true,
+          });
+          return;
+        }
+
+        // La identidad procede exclusivamente de la cookie autenticada.
         userId = socket.data.auth.userId;
         
         // Guardar en el socket para futuros mensajes
@@ -487,7 +512,13 @@ export function setupSocket(server, reasoningServiceInstance) {
     });
 
     // ─── COMANDOS DE VOZ ──────────────────────────────────────────
-    socket.on('voice:command', async ({ text }) => {
+    socket.on('voice:command', async (payload = {}) => {
+      const text = payload && typeof payload.text === 'string' ? payload.text : '';
+      if (!text.trim() || text.length > 12000) {
+        socket.emit('voice:error', { error: 'Comando de voz vacío o demasiado extenso.' });
+        return;
+      }
+
       logger.debug('[Socket] Comando de voz', {
         socketId: socket.id,
         text: text.substring(0, 50),
