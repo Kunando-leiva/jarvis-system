@@ -103,7 +103,7 @@ export function setupSocket(server, reasoningServiceInstance) {
       socket.emit('identified', {
         userId: socket.userId,
         sessionId: socket.sessionId,
-        cognitiveMemoryAvailable: !!(cognitiveMemory && cognitiveMemory.initialized)
+        cognitiveMemoryAvailable: !!reasoningService?.memoryInitialized
       });
     });
 
