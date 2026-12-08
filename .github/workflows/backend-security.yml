@@ -21,7 +21,7 @@ on:
       - '.github/workflows/backend-security.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   security-regression-tests:
@@ -51,6 +51,17 @@ jobs:
           name: backend-package-lock
           path: backend/package-lock.json
           if-no-files-found: error
+
+      - name: Commit synchronized lockfile on branch pushes
+        if: github.event_name == 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: sync backend package lock"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Install backend dependencies
         working-directory: backend
