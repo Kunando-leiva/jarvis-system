@@ -233,11 +233,10 @@ export class ReasoningService extends BaseService {
       let windowResult = null;
       if (this.contextWindowManager && contextResult) {
         try {
-          windowResult = this.contextWindowManager.buildWindow({
-            query,
-            context: contextResult,
-            maxTokens: this.config.maxTokens
-          });
+          windowResult = this.contextWindowManager.buildWindow(
+            contextResult,
+            { maxTokens: this.config.maxTokens }
+          );
         } catch (windowError) {
           logger.warn('[ReasoningService] Error construyendo ventana', {
             error: windowError.message,
@@ -936,6 +935,25 @@ _buildPersonalResponseFromInfo(query, personalInfo) {
         { role: 'system', content: systemPrompt }
       ];
 
+      // El historial ya contiene el mensaje actual porque se guarda antes del razonador.
+      // Recuperamos los turnos previos y evitamos duplicar la consulta que estamos procesando.
+      const history = Array.isArray(enrichedContext.history)
+        ? enrichedContext.history.slice(-12)
+        : [];
+      const normalizedHistory = history
+        .filter(item => item && ['user', 'assistant'].includes(item.role) &&
+          typeof item.content === 'string' && item.content.trim())
+        .filter((item, index, items) => !(
+          item.role === 'user' &&
+          item.content.trim() === query.trim() &&
+          index === items.length - 1
+        ))
+        .map(item => ({
+          role: item.role,
+          content: item.content.slice(0, 8000)
+        }));
+      messages.push(...normalizedHistory);
+
       if (enrichedContext.memoryContext && memories.length > 0) {
         messages.push({
           role: 'system',
@@ -972,9 +990,17 @@ _buildPersonalResponseFromInfo(query, personalInfo) {
   }
 
   _buildSystemPromptWithKnowledge(query, enrichedContext) {
-    let prompt = `Eres JARVIS, un asistente cognitivo para Instagram Marketing.
+    let prompt = `Eres J.A.R.V.I.S., un asistente personal generalista, preciso y contextual.
 
-Eres capaz de recordar información entre conversaciones y sesiones.
+Tu función es ayudar al usuario a resolver tareas, analizar información y mantener continuidad entre conversaciones. No asumas que toda consulta trata sobre Instagram Marketing: especialízate en ese tema únicamente cuando el usuario lo solicite o el contexto lo indique claramente.
+
+CONTINUIDAD CONVERSACIONAL:
+- Lee los mensajes anteriores disponibles antes de interpretar el mensaje actual.
+- Resuelve referencias breves como "ese", "el amarillo", "la segunda", "hacelo", "seguí" o "lo mismo" usando el antecedente más reciente y relevante.
+- No conviertas una respuesta corta en una solicitud nueva de otro tema.
+- Si hay un único antecedente claro, continúa desde él sin pedir que el usuario repita información.
+- Si hay varios antecedentes posibles o ninguno es suficiente, formula una sola pregunta breve para aclarar.
+- Nunca inventes datos personales ni afirmes recordar algo que no esté en el historial o en la memoria recuperada.
 
 `;
 
@@ -1015,6 +1041,9 @@ Eres capaz de recordar información entre conversaciones y sesiones.
     prompt += `## INSTRUCCIONES\n\n`;
     prompt += `Responde a la consulta del usuario de manera clara y útil.\n`;
     prompt += `Si la consulta es sobre el sistema (arquitectura, dependencias, métodos), usa el conocimiento proporcionado.\n`;
+    prompt += `Usa el historial reciente para interpretar referencias y mensajes elípticos.\n`;
+    prompt += `Si el contexto no permite identificar con seguridad a qué se refiere el usuario, pide una aclaración breve en lugar de cambiar de tema.\n`;
+    prompt += `No inventes objetivos, preferencias ni detalles que el usuario no haya proporcionado.\n`;
     prompt += `Si recuerdas información relevante de conversaciones anteriores, úsala para enriquecer tu respuesta.\n`;
     prompt += `Sé preciso y basado en la información disponible.\n`;
     prompt += `Estructura tu respuesta en pasos claros y accionables.\n`;
