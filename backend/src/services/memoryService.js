@@ -159,16 +159,21 @@ export class MemoryService extends BaseService {
         stack: error.stack,
       });
       
-      // Fallback: base de datos en memoria
-      try {
-        this.db = new Database(':memory:');
-        this.status = 'degraded';
-        logger.warn('[MemoryService] Usando modo memoria temporal (fallback)');
-        return true;
-      } catch (fallbackError) {
-        this.status = 'error';
-        throw error;
+      // La memoria temporal solo se permite si el operador la habilita explícitamente.
+      if (process.env.ALLOW_EPHEMERAL_MEMORY === 'true') {
+        try {
+          this.db = new Database(':memory:');
+          this.status = 'degraded';
+          logger.warn('[MemoryService] Usando memoria temporal por ALLOW_EPHEMERAL_MEMORY=true');
+          return true;
+        } catch (fallbackError) {
+          this.status = 'error';
+          throw error;
+        }
       }
+
+      this.status = 'error';
+      throw new Error(`No se pudo abrir la base de datos persistente de JARVIS: ${error.message}`);
     }
   }
 
