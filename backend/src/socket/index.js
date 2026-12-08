@@ -402,7 +402,11 @@ export function setupSocket(server, reasoningServiceInstance) {
           
           const actionData = tryParseAction(responseText);
           if (actionData) {
-            sendActionToN8n(actionData);
+            if (process.env.ENABLE_N8N_ACTIONS === 'true') {
+              await sendActionToN8n(actionData);
+            } else {
+              logger.warn('[N8n] Acción externa bloqueada: ENABLE_N8N_ACTIONS no está habilitado');
+            }
             responseText = actionData.textResponse || responseText;
           }
 
