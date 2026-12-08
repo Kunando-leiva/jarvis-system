@@ -41,6 +41,17 @@ jobs:
           node --check server.js
           find src test -type f -name '*.js' -print0 | xargs -0 -n1 node --check
 
+      - name: Regenerate backend lockfile for validation
+        working-directory: backend
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Upload regenerated backend lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-package-lock
+          path: backend/package-lock.json
+          if-no-files-found: error
+
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci
