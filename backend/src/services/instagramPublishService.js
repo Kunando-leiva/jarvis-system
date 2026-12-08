@@ -17,7 +17,7 @@ class InstagramPublishService {
     this.igUserId = process.env.INSTAGRAM_BUSINESS_ID || '';
     this.baseUrl = `https://graph.facebook.com/${process.env.META_GRAPH_API_VERSION || 'v18.0'}`;
     this.vaultPath = process.env.VAULT_PATH || process.cwd();
-    this.publicUrl = (process.env.MEDIA_BASE_URL || '').replace(/\\/$/, '');
+    this.publicUrl = (process.env.MEDIA_BASE_URL || '').replace(/\/$/, '');
   }
 
   assertConfigured() {
