@@ -15,7 +15,7 @@ router.get('/webhook/instagram-comment', (req, res) => {
   const challenge = req.query['hub.challenge'];
   
   
-  const VERIFY_TOKEN = 'Jarvisgideon';
+  const VERIFY_TOKEN = process.env.INSTAGRAM_VERIFY_TOKEN || '';
   
   if (mode === 'subscribe' && token === VERIFY_TOKEN) {
     console.log('[Webhook Verify] ✅ Verificado correctamente');
