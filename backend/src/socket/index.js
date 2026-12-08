@@ -16,7 +16,6 @@ import { sendActionToN8n } from '../services/n8nService.js';
 import { tryParseAction } from '../utils/textFormatter.js';
 import { agentRegistry } from '../agents/index.js';
 // 🧠 MEMORIA COGNITIVA
-import { cognitiveMemory } from '../app.js';
 import { requireSocketAuth } from '../middleware/auth.js';
 
 /**
@@ -301,36 +300,6 @@ export function setupSocket(server, reasoningServiceInstance) {
             traceId,
           });
 
-          // 🧠 ─── 1.5 MEMORIA COGNITIVA ─────────────────────────────
-          if (cognitiveMemory && cognitiveMemory.initialized) {
-            try {
-              // ✅ EXTRAER Y GUARDAR HECHOS CON userId
-              const facts = await cognitiveMemory.extractAndRemember(message, { 
-                userId,
-                sessionId,
-                tags: ['socket', 'user']
-              });
-              
-              if (facts.length > 0) {
-                logger.debug('[Socket] Hechos extraídos en memoria cognitiva', {
-                  userId,
-                  sessionId,
-                  facts: facts.length,
-                  traceId
-                });
-              }
-              
-            } catch (memError) {
-              // No bloquear el flujo principal si falla la memoria
-              logger.warn('[Socket] Error en memoria cognitiva (no bloqueante)', {
-                error: memError.message,
-                userId,
-                sessionId,
-                traceId
-              });
-            }
-          }
-
           // ─── 2. DETECTAR CAMBIO DE MODO ────────────────────────
           const requestedMode = detectModeSwitch(message);
           if (requestedMode && requestedMode !== getCurrentMode()) {
@@ -417,22 +386,6 @@ export function setupSocket(server, reasoningServiceInstance) {
             planId: plan.id || null,
             taskId: executionResult.taskId || null,
           });
-
-          // 🧠 ─── 8.5 GUARDAR RESPUESTA EN MEMORIA COGNITIVA ──────
-          if (cognitiveMemory && cognitiveMemory.initialized) {
-            try {
-              await cognitiveMemory.remember(responseText, {
-                type: 'context',
-                source: 'system',
-                userId,
-                sessionId,
-                importance: 2,
-                tags: ['conversation', 'response']
-              });
-            } catch (memError) {
-              // No bloquear
-            }
-          }
 
           // ─── 9. EMITIR RESPUESTA AL FRONTEND ────────────────────
           socket.emit('ai-response', {
