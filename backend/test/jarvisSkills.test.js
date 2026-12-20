@@ -82,7 +82,7 @@ test('skills reject duplicate frontmatter keys', async t => {
   await fs.writeFile(path.join(skillDir, 'SKILL.md'), [
     '---', 'name: duplicate-skill', 'description: First', 'description: Second',
     'capabilities: filesystem:read', '---', 'No ejecutar.'
-  ].join('\\n'));
+  ].join('\n'));
   const manager = new SkillManager({ directories: [root] });
   await assert.rejects(manager.discover(), /Campo duplicado en frontmatter: description/);
 });
