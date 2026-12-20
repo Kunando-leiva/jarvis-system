@@ -35,7 +35,7 @@ function parseFrontmatter(markdown) {
 export class SkillManager {
   constructor({ directories = [], approvedSkills = {} } = {}) {
     this.directories = directories.map(dir => path.resolve(dir));
-    this.approvedSkills = approvedSkills;
+    this.approvedSkills = approvedSkills && typeof approvedSkills === 'object' ? approvedSkills : Object.create(null);
     this.skills = new Map();
   }
 
@@ -90,7 +90,7 @@ export class SkillManager {
     const skill = this.skills.get(name);
     if (!skill || !CAPABILITY_SET.has(capability) || !skill.capabilities.includes(capability)) return false;
 
-    const approval = this.approvedSkills[name];
+    const approval = Object.hasOwn(this.approvedSkills, name) ? this.approvedSkills[name] : undefined;
     if (approval === true) return true;
     if (Array.isArray(approval)) return approval.includes(capability);
     return false;
@@ -102,7 +102,7 @@ export class SkillManager {
       description,
       version,
       capabilities: [...capabilities],
-      approved: this.approvedSkills[name] === true || Array.isArray(this.approvedSkills[name])
+      approved: this.approvedSkills[name] === true || (Array.isArray(this.approvedSkills[name]) && this.approvedSkills[name].length > 0)
     }));
   }
 
