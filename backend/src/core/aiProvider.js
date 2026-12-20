@@ -4,6 +4,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { logger, createTraceContext } from './logger.js';
 import { callGroq, callGemini, callOpenRouter, FALLBACK_TEXT } from '../config/ai.js';
+import { IntelligentModelRouter } from './intelligentModelRouter.js';
 
 // Configuración de modelos por tarea
 const MODEL_TASK_MAP = {
@@ -56,6 +57,20 @@ export class AIProvider {
     // 🔥 SOPORTE PARA PRUEBAS: permitir inyección de proveedores mock
     this._providerFunctions = config.providerFunctions || null;
     this._providers = config.providers || null;
+
+    // El router inteligente es opt-in para no alterar el comportamiento existente.
+    this.intelligentRouting = config.intelligentRouting ?? process.env.JARVIS_INTELLIGENT_ROUTING === 'true';
+    this.modelRouter = this.intelligentRouting
+      ? new IntelligentModelRouter({
+          routes: {
+            code: this.taskConfig.execution || MODEL_TASK_MAP.execution,
+            research: this.taskConfig.reasoning || MODEL_TASK_MAP.reasoning,
+            reasoning: this.taskConfig.reasoning || MODEL_TASK_MAP.reasoning,
+            simple: this.taskConfig.reflection || MODEL_TASK_MAP.reflection,
+            default: this.taskConfig.execution || MODEL_TASK_MAP.execution,
+          },
+        })
+      : null;
   }
 
   /**
@@ -107,11 +122,29 @@ export class AIProvider {
     let providers = [];
     
     if (this._providers) {
-      // Si se inyectaron proveedores específicos
+      // Las dependencias inyectadas para pruebas siempre prevalecen sobre el router.
       providers = Array.isArray(this._providers) ? this._providers : [this._providers];
     } else {
-      // Usar la configuración normal
+      // Comportamiento clásico como fallback y compatibilidad.
       providers = [taskConfig.primary, ...(taskConfig.fallbacks || [])];
+
+      if (this.modelRouter && !this._providerFunctions) {
+        try {
+          const selection = await this.modelRouter.select({ prompt, task });
+          providers = [selection.provider, ...selection.candidates.filter(name => name !== selection.provider)];
+          logger.debug('[AIProvider] Ruta inteligente seleccionada', {
+            traceId,
+            classifiedTask: selection.task,
+            provider: selection.provider,
+            candidates: selection.candidates,
+          });
+        } catch (routingError) {
+          logger.warn('[AIProvider] Router inteligente no disponible; se conserva la ruta clásica', {
+            traceId,
+            error: routingError.message,
+          });
+        }
+      }
     }
 
     let lastError = null;
