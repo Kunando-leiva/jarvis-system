@@ -102,7 +102,7 @@ export class SkillManager {
       description,
       version,
       capabilities: [...capabilities],
-      approved: this.approvedSkills[name] === true || (Array.isArray(this.approvedSkills[name]) && this.approvedSkills[name].length > 0)
+      approved: Object.hasOwn(this.approvedSkills, name) && (this.approvedSkills[name] === true || (Array.isArray(this.approvedSkills[name]) && this.approvedSkills[name].length > 0))
     }));
   }
 
