@@ -2,11 +2,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const ALLOWED_CAPABILITIES = new Set([
+export const ALLOWED_CAPABILITIES = Object.freeze([
   'memory:read', 'memory:write', 'network:fetch',
   'filesystem:read', 'filesystem:write', 'shell:execute',
   'instagram:publish', 'engine:inference'
 ]);
+const CAPABILITY_SET = new Set(ALLOWED_CAPABILITIES);
 
 function parseFrontmatter(markdown) {
   const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
@@ -17,6 +18,7 @@ function parseFrontmatter(markdown) {
     const separator = line.indexOf(':');
     if (separator < 1) continue;
     const key = line.slice(0, separator).trim();
+    if (Object.hasOwn(data, key)) throw new Error(`Campo duplicado en frontmatter: ${key}`);
     let value = line.slice(separator + 1).trim();
     if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
       value = value.slice(1, -1);
@@ -27,12 +29,13 @@ function parseFrontmatter(markdown) {
 }
 
 /**
- * Discovers skills as inert instruction packages. Discovery never imports or runs
- * JavaScript, shell scripts, or other code contained in a skill directory.
+ * Discovers Skills as inert instruction packages. It never imports or executes
+ * code from a Skill directory. Declared capabilities are not granted automatically.
  */
 export class SkillManager {
-  constructor({ directories = [] } = {}) {
+  constructor({ directories = [], approvedSkills = {} } = {}) {
     this.directories = directories.map(dir => path.resolve(dir));
+    this.approvedSkills = approvedSkills;
     this.skills = new Map();
   }
 
@@ -66,14 +69,14 @@ export class SkillManager {
 
         const capabilities = String(metadata.capabilities || '')
           .split(',').map(value => value.trim()).filter(Boolean);
-        const unknown = capabilities.filter(value => !ALLOWED_CAPABILITIES.has(value));
+        const unknown = capabilities.filter(value => !CAPABILITY_SET.has(value));
         if (unknown.length) throw new Error(`Capacidades desconocidas en ${name}: ${unknown.join(', ')}`);
 
         discovered.set(name, Object.freeze({
           name,
           description: metadata.description,
           version: metadata.version || '0.1.0',
-          capabilities,
+          capabilities: Object.freeze([...new Set(capabilities)]),
           directory: skillPath,
           instructions
         }));
@@ -83,9 +86,23 @@ export class SkillManager {
     return this.list();
   }
 
+  isAuthorized(name, capability) {
+    const skill = this.skills.get(name);
+    if (!skill || !CAPABILITY_SET.has(capability) || !skill.capabilities.includes(capability)) return false;
+
+    const approval = this.approvedSkills[name];
+    if (approval === true) return true;
+    if (Array.isArray(approval)) return approval.includes(capability);
+    return false;
+  }
+
   list() {
     return [...this.skills.values()].map(({ name, description, version, capabilities }) => ({
-      name, description, version, capabilities: [...capabilities]
+      name,
+      description,
+      version,
+      capabilities: [...capabilities],
+      approved: this.approvedSkills[name] === true || Array.isArray(this.approvedSkills[name])
     }));
   }
 
