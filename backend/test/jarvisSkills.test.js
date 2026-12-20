@@ -62,7 +62,7 @@ test('skills are discovered as inert manifests and require explicit capability a
   assert.equal(approved.isAuthorized('missing-skill', 'filesystem:read'), false);
 });
 
-test('skills reject unknown capabilities and duplicate manifest keys', async t => {
+test('skills reject unknown capabilities', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'jarvis-skills-invalid-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const skillDir = path.join(root, 'bad-skill');
@@ -72,4 +72,17 @@ test('skills reject unknown capabilities and duplicate manifest keys', async t =
   ].join('\n'));
   const manager = new SkillManager({ directories: [root] });
   await assert.rejects(manager.discover(), /Capacidades desconocidas/);
+});
+
+test('skills reject duplicate frontmatter keys', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'jarvis-skills-duplicate-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const skillDir = path.join(root, 'duplicate-skill');
+  await fs.mkdir(skillDir);
+  await fs.writeFile(path.join(skillDir, 'SKILL.md'), [
+    '---', 'name: duplicate-skill', 'description: First', 'description: Second',
+    'capabilities: filesystem:read', '---', 'No ejecutar.'
+  ].join('\\n'));
+  const manager = new SkillManager({ directories: [root] });
+  await assert.rejects(manager.discover(), /Campo duplicado en frontmatter: description/);
 });
