@@ -47,9 +47,17 @@ explicitly authorized capability and user confirmation are present.
 
 ## Current foundation
 
-- `backend/src/core/intelligentModelRouter.js`: deterministic route selection.
+- `backend/src/core/intelligentModelRouter.js`: deterministic task classification,
+  provider health fallback, and bounded route candidates.
+- `backend/src/core/aiProvider.js`: optional router integration. It is disabled by
+  default; enable with `JARVIS_INTELLIGENT_ROUTING=true`. Existing provider fallback
+  behavior remains the compatibility path, and injected test providers take priority.
 - `backend/src/skills/skillManager.js`: safe metadata discovery only; no code execution.
+  Declared capabilities are informational until explicitly approved through the
+  `approvedSkills` configuration. `instagram:publish` is never implicitly granted.
+- `backend/test/jarvisSkills.test.js`: tests for classification, provider fallback,
+  manifest validation, and explicit capability authorization.
 
-These modules are foundations, not a claim that all integrations or test coverage
-are complete. Integration into the running server must follow inspection of the
-existing dependency-injection and startup lifecycle.
+The new tests have been added but have not yet been executed in the user's local
+runtime. Do not treat this foundation as production-validated until `npm test`
+passes in `backend/` and the app is smoke-tested.
