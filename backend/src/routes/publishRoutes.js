@@ -101,43 +101,54 @@ router.post('/publish-video', async (req, res) => {
 router.post('/publish-all-pending', async (req, res) => {
   try {
     const { filePath, publicationId } = req.body || {};
-
-    // Este endpoint se invoca desde el flujo de creación/publicación.
-    // Nunca debe publicar en lote contenido antiguo del vault.
     if (!filePath && !publicationId) {
       return res.status(400).json({
         success: false,
-        error: 'Se requiere filePath o publicationId para publicar un contenido específico. La publicación masiva está deshabilitada.'
+        error: 'Se requiere filePath o publicationId. La publicación masiva está deshabilitada.'
       });
     }
 
-    const pendientes = await publisher.scanScheduledContent();
-    const seleccionado = pendientes.find((item) => {
-      if (filePath) {
-        try {
-          return resolveScheduledFile(filePath) === path.resolve(item.filePath);
-        } catch {
-          return false;
-        }
+    // Resolver un único archivo dentro de Programados. La acción manual
+    // "publicar ahora" no debe depender de que su fecha programada ya haya llegado.
+    let selectedPath;
+    if (filePath) {
+      selectedPath = resolveScheduledFile(filePath);
+    } else {
+      const pendientes = await publisher.scanScheduledContent();
+      const match = pendientes.find((item) => item.metadata?.publication_id === publicationId);
+      if (!match) {
+        return res.status(404).json({
+          success: false,
+          error: 'No se encontró una publicación pendiente con ese identificador.'
+        });
       }
-      return item.metadata?.publication_id === publicationId;
-    });
-
-    if (!seleccionado) {
-      return res.status(404).json({
-        success: false,
-        error: 'No se encontró una publicación elegible que coincida con el contenido solicitado. Puede estar programada para más adelante, vencida o ya publicada.'
-      });
+      selectedPath = resolveScheduledFile(match.filePath);
     }
+
+    if (!fs.existsSync(selectedPath) || !fs.statSync(selectedPath).isFile()) {
+      return res.status(404).json({ success: false, error: 'El archivo seleccionado ya no existe en Programados.' });
+    }
+
+    const content = fs.readFileSync(selectedPath, 'utf-8');
+    const metadata = publisher.extractMetadata(content);
+    if (!metadata) throw new Error('No se pudo leer la metadata de la publicación seleccionada.');
+    if (metadata.publicado === true || metadata.publicado === 'true' || metadata.instagram_post_id) {
+      return res.status(409).json({ success: false, error: 'Esta publicación ya figura como publicada.' });
+    }
+    if (publicationId && metadata.publication_id !== publicationId) {
+      return res.status(409).json({ success: false, error: 'El identificador no coincide con el archivo seleccionado.' });
+    }
+
+    const media = resolveScheduledMedia(metadata, publisher.vaultPath);
+    if (media.error) throw new Error(media.error);
 
     const result = await publisher.publishMedia(
-      seleccionado.metadata,
-      seleccionado.mediaPath,
-      seleccionado.mediaType,
-      getScheduledPublicationOptions(seleccionado.metadata, seleccionado.filePath)
+      metadata,
+      media.mediaPath,
+      media.mediaType,
+      getScheduledPublicationOptions(metadata, selectedPath)
     );
-
-    await publisher.markAsPublished(seleccionado.filePath, result.postId, result.mediaId);
+    await publisher.markAsPublished(selectedPath, result.postId, result.mediaId);
 
     return res.json({
       success: true,
@@ -145,17 +156,14 @@ router.post('/publish-all-pending', async (req, res) => {
       procesados: 1,
       resultados: [{
         success: true,
-        titulo: seleccionado.metadata.titulo,
+        titulo: metadata.titulo,
         postId: result.postId,
         mensaje: 'Publicado exitosamente'
       }]
     });
   } catch (error) {
     console.error('[API] Error publicando contenido seleccionado:', error.message);
-    return res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    return res.status(500).json({ success: false, error: error.message });
   }
 });
 
