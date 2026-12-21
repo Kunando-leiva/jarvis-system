@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolvePublicationIdentity } from '../src/services/instagramPublicationIdentity.js';
+import { resolvePublicationIdentity, getScheduledPublicationOptions } from '../src/services/instagramPublicationIdentity.js';
 
 test('el ID explícito prevalece sobre la ruta del medio', () => {
   const identity = resolvePublicationIdentity(
@@ -39,4 +39,19 @@ test('las URL remotas mantienen su identidad sensible a mayúsculas', () => {
     'win32'
   );
   assert.equal(identity, 'https://cdn.example.com/Video.mp4');
+});
+
+test('cron y rutas API comparten la identidad de una publicación programada', () => {
+  const metadata = { publication_id: 'scheduled-uuid-123' };
+  const filePath = 'C:/Vault/Instagram_Content/Programados/post.md';
+  const options = getScheduledPublicationOptions(metadata, filePath);
+
+  assert.deepEqual(options, {
+    publicationId: 'scheduled-uuid-123',
+    idempotencyKey: filePath
+  });
+  assert.equal(
+    resolvePublicationIdentity(metadata, 'https://cdn.example.com/post.mp4', 'video_url', options, 'win32'),
+    'publication:scheduled-uuid-123'
+  );
 });
