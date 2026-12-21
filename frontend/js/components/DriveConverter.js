@@ -147,13 +147,33 @@ export class DriveConverter {
         toast('📝 Publicación creada');
         
         if (confirm('✅ Publicación creada. ¿Quieres publicar ahora?')) {
-          fetch('/api/publish-all-pending', { method: 'POST' })
-            .then(res => res.json())
-            .then(publishResult => {
-              if (publishResult.success) {
-                toast('🚀 ¡Publicación enviada a Instagram!');
-                this.close();
+          if (!result.path || !result.publicationId) {
+            this.status('❌ La API no devolvió el identificador del archivo creado.', '#ff6b6b');
+            return;
+          }
+
+          fetch('/api/publish-all-pending', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              filePath: result.path,
+              publicationId: result.publicationId
+            })
+          })
+            .then(async res => {
+              const publishResult = await res.json();
+              if (!res.ok || !publishResult.success) {
+                throw new Error(publishResult.error || 'No se pudo publicar el contenido seleccionado.');
               }
+              return publishResult;
+            })
+            .then(() => {
+              toast('🚀 ¡Publicación enviada a Instagram!');
+              this.close();
+            })
+            .catch(err => {
+              this.status('❌ Error al publicar: ' + err.message, '#ff6b6b');
+              toast('❌ No se pudo publicar el contenido seleccionado');
             });
         }
       } else {
