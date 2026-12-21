@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import InstagramPublishService from '../services/instagramPublishService.js';
 import { getScheduledPublicationOptions } from '../services/instagramPublicationIdentity.js';
+import { resolveScheduledMedia } from '../services/instagramScheduledContent.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,13 +69,15 @@ router.post('/publish-video', async (req, res) => {
       throw new Error('No se pudo extraer metadata del archivo');
     }
 
-    const mediaPath = metadata.image_path || metadata.video_path || '';
-    const mediaType = publisher.detectMediaType(mediaPath);
-    
+    const media = resolveScheduledMedia(metadata, publisher.vaultPath);
+    if (media.error) {
+      throw new Error(media.error);
+    }
+
     const result = await publisher.publishMedia(
       metadata,
-      path.join(publisher.vaultPath, mediaPath),
-      mediaType,
+      media.mediaPath,
+      media.mediaType,
       getScheduledPublicationOptions(metadata, safeFilePath)
     );
 
