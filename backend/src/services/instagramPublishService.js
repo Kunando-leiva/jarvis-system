@@ -533,6 +533,12 @@ class InstagramPublishService {
           String(existingMetadata.instagram_post_id) !== String(postId)) {
         throw new Error(`El archivo ya está asociado a otra publicación de Instagram: ${newPath}`);
       }
+    } else if (fs.existsSync(newPath)) {
+      const existingContent = fs.readFileSync(newPath, 'utf-8');
+      const existingMetadata = this.extractMetadata(existingContent);
+      if (String(existingMetadata?.instagram_post_id || '') !== String(postId)) {
+        throw new Error(`Ya existe otro archivo con el mismo nombre en Publicados: ${newPath}`);
+      }
     }
 
     const tempPath = `${sourcePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
