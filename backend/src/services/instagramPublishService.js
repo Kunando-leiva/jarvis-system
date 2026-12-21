@@ -152,11 +152,14 @@ class InstagramPublishService {
     console.log(`[Instagram Publish] Tipo: ${mediaType}`);
 
     const isRemoteUrl = mediaType === 'video_url' || mediaType === 'image_url';
-    const identity = options.idempotencyKey || (
+    const rawIdentity = options.idempotencyKey || (
       mediaPath
         ? `${mediaType}:${isRemoteUrl ? String(mediaPath).trim() : path.resolve(mediaPath)}`
         : `${mediaType}:${JSON.stringify(metadata || {})}`
     );
+    const identity = process.platform === 'win32' && !isRemoteUrl && (options.idempotencyKey || mediaPath)
+      ? rawIdentity.toLowerCase()
+      : rawIdentity;
 
     return this.publicationLedger.execute(identity, async () => {
       // URL externa de video
@@ -531,11 +534,19 @@ class InstagramPublishService {
       `---\n${frontmatter}\n---`
     );
 
-    if (sourcePath === filePath) {
-      const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-      fs.writeFileSync(tempPath, updated, 'utf-8');
-      fs.renameSync(tempPath, filePath);
+    if (sourcePath === newPath) {
+      const existingMetadata = this.extractMetadata(content);
+      if (existingMetadata?.instagram_post_id &&
+          String(existingMetadata.instagram_post_id) !== String(postId)) {
+        throw new Error(`El archivo ya está asociado a otra publicación de Instagram: ${newPath}`);
+      }
+    }
 
+    const tempPath = `${sourcePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
+    fs.writeFileSync(tempPath, updated, 'utf-8');
+    fs.renameSync(tempPath, sourcePath);
+
+    if (sourcePath === filePath) {
       if (fs.existsSync(newPath)) {
         const existing = fs.readFileSync(newPath, 'utf-8');
         const existingMetadata = this.extractMetadata(existing);
