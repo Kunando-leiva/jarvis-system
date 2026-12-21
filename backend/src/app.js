@@ -458,72 +458,109 @@ app.get('/health', requireAuth, (req, res) => {
   });
 });
 
-// ─── CRON: PUBLICACIÓN AUTOMÁTICA ────────────────────────────
+// ─── MONITOR Y PUBLICADOR DE INSTAGRAM ────────────────────────
 
 const publisher = new InstagramPublishService();
+const autoPublishEnabled = process.env.ENABLE_INSTAGRAM_AUTO_PUBLISH === 'true';
+let instagramCronRunning = false;
 
-if (process.env.ENABLE_INSTAGRAM_AUTO_PUBLISH === 'true') {
-  cron.schedule('*/5 * * * *', async () => {
-  logger.info('[Cron] Revisando contenido programado...');
-  
+// El monitor siempre corre cada cinco minutos. Publicar es una capacidad
+// separada y solo se ejecuta cuando ENABLE_INSTAGRAM_AUTO_PUBLISH=true.
+cron.schedule('*/5 * * * *', async () => {
+  if (instagramCronRunning) {
+    logger.warn('[Instagram Monitor] Se omite este ciclo: el anterior sigue ejecutándose.');
+    return;
+  }
+
+  instagramCronRunning = true;
   try {
-    const pendientes = await publisher.scanScheduledContent();
-    
-    if (pendientes.length === 0) {
-      logger.debug('[Cron] No hay contenido pendiente');
-      return;
-    }
+    const inspection = await publisher.inspectScheduledContent();
+    const userOwned = item => Boolean(item.metadata?.usuario);
+    const eligible = inspection.eligible.filter(item => !userOwned(item));
 
-    const publicaciones = pendientes.filter(item => {
-      return !item.metadata.usuario;
+    logger.info('[Instagram Monitor] Revisión de Programados completada', {
+      total: inspection.total,
+      listasParaPublicar: eligible.length,
+      futuras: inspection.future.length,
+      vencidasParaRevision: inspection.overdue.length,
+      invalidas: inspection.invalid.length,
+      publicacionAutomatica: autoPublishEnabled
     });
 
-    if (publicaciones.length === 0) {
-      logger.debug('[Cron] No hay publicaciones pendientes');
+    for (const item of inspection.overdue) {
+      logger.warn('[Instagram Monitor] Publicación antigua pendiente de revisión manual', {
+        file: item.file,
+        titulo: item.metadata?.titulo,
+        vencidaMinutos: item.latenessMinutes
+      });
+    }
+
+    for (const item of inspection.invalid) {
+      logger.warn('[Instagram Monitor] Publicación requiere corrección', {
+        file: item.file,
+        motivo: item.reason
+      });
+    }
+
+    if (!autoPublishEnabled) {
+      logger.debug('[Instagram Monitor] Solo monitoreo; publicación automática desactivada.');
       return;
     }
 
-    logger.info(`[Cron] ${publicaciones.length} publicaciones dentro de la ventana segura`);
-    // Publicar como máximo una pieza por ciclo para evitar ráfagas tras reinicios.
-    const siguientePublicacion = publicaciones[0];
+    if (eligible.length === 0) {
+      logger.debug('[Instagram Monitor] No hay publicaciones dentro de la ventana automática.');
+      return;
+    }
 
-    for (const item of [siguientePublicacion]) {
-      try {
-        logger.info(`[Cron] Publicando: ${item.metadata.titulo}`);
-        const result = await publisher.publishMedia(
-          item.metadata,
-          item.mediaPath,
-          item.mediaType,
-          getScheduledPublicationOptions(item.metadata, item.filePath)
-        );
-        await publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
-        logger.info(`[Cron] Publicado: ${item.metadata.titulo}`);
-        
-        if (io) {
-          io.emit('ai-response', {
-            text: `📹 Publicado automáticamente: ${item.metadata.titulo}`,
-            provider: 'SYSTEM',
-            mode: getCurrentMode(),
-          });
-        }
-      } catch (error) {
-        logger.error(`[Cron] Error publicando ${item.metadata.titulo}`, {
-          error: error.message,
+    // Una publicación por ciclo: evita ráfagas tras reinicios y mantiene el orden.
+    const item = eligible[0];
+    try {
+      logger.info('[Instagram Cron] Publicando publicación programada', {
+        titulo: item.metadata.titulo,
+        file: item.file
+      });
+      const result = await publisher.publishMedia(
+        item.metadata,
+        item.mediaPath,
+        item.mediaType,
+        getScheduledPublicationOptions(item.metadata, item.filePath)
+      );
+      await publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
+      logger.info('[Instagram Cron] Publicación registrada', {
+        titulo: item.metadata.titulo,
+        postId: result.postId
+      });
+
+      if (io) {
+        io.emit('ai-response', {
+          text: `📹 Publicado automáticamente: ${item.metadata.titulo}`,
+          provider: 'SYSTEM',
+          mode: getCurrentMode(),
         });
       }
+    } catch (error) {
+      logger.error('[Instagram Cron] Error publicando contenido programado', {
+        file: item.file,
+        titulo: item.metadata?.titulo,
+        error: error.message
+      });
     }
   } catch (error) {
-    logger.error('[Cron] Error en sistema de publicación', {
-      error: error.message,
+    logger.error('[Instagram Monitor] Error revisando Programados', {
+      error: error.message
     });
+  } finally {
+    instagramCronRunning = false;
   }
 }, { timezone: 'America/Argentina/Buenos_Aires' });
-  logger.info('[Cron] Sistema de publicación automática activado (zona horaria Argentina)');
-} else {
-  logger.info('[Cron] Publicación automática desactivada (ENABLE_INSTAGRAM_AUTO_PUBLISH != true)');
-}
+
+logger.info('[Instagram Monitor] Revisión automática cada 5 minutos activada (zona horaria Argentina).');
+logger.info(autoPublishEnabled
+  ? '[Instagram Cron] Publicación automática habilitada.'
+  : '[Instagram Cron] Solo monitoreo: publicación automática desactivada (ENABLE_INSTAGRAM_AUTO_PUBLISH != true).');
 
 // ─── EJECUTAR N8N AL INICIAR ──────────────────────────────────
+
 
 if (process.env.ENABLE_N8N_STARTUP_TRIGGER === 'true') {
   setTimeout(async () => {
