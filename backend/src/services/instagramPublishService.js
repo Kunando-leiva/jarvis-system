@@ -5,6 +5,7 @@ import { resolvePublicationIdentity } from './instagramPublicationIdentity.js';
 import { execFileSync } from 'child_process';
 import { createMediaSignature } from '../middleware/mediaSignature.js';
 import InstagramPublicationLedger from './instagramPublicationLedger.js';
+import { parseScheduledPublicationDate, resolveScheduledMedia, getMaxScheduleLatenessMinutes } from './instagramScheduledContent.js';
 
 function escapeDrawtext(value) {
   return String(value)
@@ -42,56 +43,50 @@ class InstagramPublishService {
    */
   async scanScheduledContent() {
     const programadosPath = path.join(this.vaultPath, 'Instagram_Content', 'Programados');
-    
     if (!fs.existsSync(programadosPath)) {
       fs.mkdirSync(programadosPath, { recursive: true });
       return [];
     }
 
-    const files = fs.readdirSync(programadosPath);
     const ahora = new Date();
+    const maxLateMs = getMaxScheduleLatenessMinutes() * 60 * 1000;
     const pendientes = [];
 
-    for (const file of files) {
-      if (!file.endsWith('.md')) continue;
+    for (const file of fs.readdirSync(programadosPath)) {
+      if (!file.toLowerCase().endsWith('.md')) continue;
 
       const filePath = path.join(programadosPath, file);
-      const content = fs.readFileSync(filePath, 'utf-8');
-      const metadata = this.extractMetadata(content);
-
-      if (!metadata) continue;
-      if (metadata.publicado === 'true' || metadata.instagram_post_id) continue;
-
-      const fechaPub = new Date(metadata.fecha_publicacion);
-      if (fechaPub <= ahora) {
-        // Determinar tipo de medio (prioridad: URL externa > archivo local)
-        let mediaPath = '';
-        let mediaType = 'text';
-        
-        if (metadata.video_url) {
-          mediaPath = metadata.video_url;
-          mediaType = 'video_url';
-        } else if (metadata.image_url) {
-          mediaPath = metadata.image_url;
-          mediaType = 'image_url';
-        } else if (metadata.video_path) {
-          mediaPath = path.join(this.vaultPath, metadata.video_path);
-          mediaType = 'video';
-        } else if (metadata.image_path) {
-          mediaPath = path.join(this.vaultPath, metadata.image_path);
-          mediaType = 'image';
-        } else {
-          mediaType = 'text';
-        }
-        
-        pendientes.push({
-          file,
-          filePath,
-          metadata,
-          mediaPath,
-          mediaType
-        });
+      let content;
+      try {
+        content = fs.readFileSync(filePath, 'utf-8');
+      } catch (error) {
+        console.warn(`[Instagram Scheduler] No se pudo leer ${file}: ${error.message}`);
+        continue;
       }
+
+      const metadata = this.extractMetadata(content);
+      if (!metadata || metadata.publicado === 'true' || metadata.instagram_post_id) continue;
+
+      const fechaPub = parseScheduledPublicationDate(metadata.fecha_publicacion);
+      if (!fechaPub) {
+        console.warn(`[Instagram Scheduler] Fecha inválida; se omite ${file}: ${metadata.fecha_publicacion || '(vacía)'}`);
+        continue;
+      }
+      if (fechaPub > ahora) continue;
+
+      const retrasoMs = ahora.getTime() - fechaPub.getTime();
+      if (retrasoMs > maxLateMs) {
+        console.warn(`[Instagram Scheduler] Publicación vencida hace más de ${getMaxScheduleLatenessMinutes()} minutos; requiere revisión: ${file}`);
+        continue;
+      }
+
+      const media = resolveScheduledMedia(metadata, this.vaultPath);
+      if (media.error) {
+        console.warn(`[Instagram Scheduler] Medio inválido; se omite ${file}: ${media.error}`);
+        continue;
+      }
+
+      pendientes.push({ file, filePath, metadata, ...media });
     }
 
     return pendientes;
