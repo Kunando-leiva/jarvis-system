@@ -8,6 +8,7 @@ import InstagramPublicationLedger from '../src/services/instagramPublicationLedg
 function createLedger() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-instagram-ledger-'));
   return {
+    root,
     ledger: new InstagramPublicationLedger(root),
     cleanup: () => fs.rmSync(root, { recursive: true, force: true })
   };
@@ -90,6 +91,21 @@ test('claves distintas se procesan independientemente', async () => {
     const b = await ledger.execute('post-b', async () => ({ postId: 'ig-b' }));
     assert.equal(a.postId, 'ig-a');
     assert.equal(b.postId, 'ig-b');
+  } finally {
+    cleanup();
+  }
+});
+
+test('el estado publicado persiste al crear otra instancia del servicio', async () => {
+  const { ledger, root, cleanup } = createLedger();
+  try {
+    await ledger.execute('persisted-post', async () => ({ postId: 'ig-persisted', mediaId: 'container-persisted' }));
+    const restartedLedger = new InstagramPublicationLedger(root);
+    const replay = await restartedLedger.execute('persisted-post', async () => {
+      throw new Error('No debe invocarse el publicador después de reiniciar');
+    });
+    assert.equal(replay.postId, 'ig-persisted');
+    assert.equal(replay.alreadyPublished, true);
   } finally {
     cleanup();
   }
