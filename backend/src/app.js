@@ -482,9 +482,11 @@ if (process.env.ENABLE_INSTAGRAM_AUTO_PUBLISH === 'true') {
       return;
     }
 
-    logger.info(`[Cron] ${publicaciones.length} publicaciones pendientes`);
+    logger.info(`[Cron] ${publicaciones.length} publicaciones dentro de la ventana segura`);
+    // Publicar como máximo una pieza por ciclo para evitar ráfagas tras reinicios.
+    const siguientePublicacion = publicaciones[0];
 
-    for (const item of publicaciones) {
+    for (const item of [siguientePublicacion]) {
       try {
         logger.info(`[Cron] Publicando: ${item.metadata.titulo}`);
         const result = await publisher.publishMedia(
@@ -514,8 +516,8 @@ if (process.env.ENABLE_INSTAGRAM_AUTO_PUBLISH === 'true') {
       error: error.message,
     });
   }
-});
-  logger.info('[Cron] Sistema de publicación automática activado');
+}, { timezone: 'America/Argentina/Buenos_Aires' });
+  logger.info('[Cron] Sistema de publicación automática activado (zona horaria Argentina)');
 } else {
   logger.info('[Cron] Publicación automática desactivada (ENABLE_INSTAGRAM_AUTO_PUBLISH != true)');
 }
