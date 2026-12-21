@@ -3,6 +3,8 @@
  * Explicit publication IDs take precedence over media paths so the same asset
  * can be intentionally published more than once with distinct publication IDs.
  */
+import path from 'node:path';
+
 export function resolvePublicationIdentity(metadata, mediaPath, mediaType, options = {}, platform = process.platform) {
   const publicationId = options.publicationId ?? metadata?.publication_id;
   if (typeof publicationId === 'string' && publicationId.trim()) {
@@ -12,7 +14,7 @@ export function resolvePublicationIdentity(metadata, mediaPath, mediaType, optio
   const isRemoteUrl = mediaType === 'video_url' || mediaType === 'image_url';
   const rawIdentity = options.idempotencyKey || (
     mediaPath
-      ? `${mediaType}:${isRemoteUrl ? String(mediaPath).trim() : mediaPath}`
+      ? `${mediaType}:${isRemoteUrl ? String(mediaPath).trim() : path.resolve(mediaPath)}`
       : `${mediaType}:${JSON.stringify(metadata || {})}`
   );
 
