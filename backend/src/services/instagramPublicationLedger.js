@@ -55,6 +55,7 @@ export default class InstagramPublicationLedger {
     try {
       const current = this.readState(statePath);
       if (current?.status === 'published' && current.result?.postId) {
+        console.log(`[Instagram Idempotency] Contenido ya publicado; se reutiliza postId ${current.result.postId}.`);
         return { ...current.result, alreadyPublished: true };
       }
 
