@@ -4,6 +4,7 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import InstagramPublishService from '../services/instagramPublishService.js';
 
@@ -73,7 +74,7 @@ router.post('/publish-video', async (req, res) => {
       metadata,
       path.join(publisher.vaultPath, mediaPath),
       mediaType,
-      { idempotencyKey: safeFilePath }
+      { publicationId: metadata.publication_id, idempotencyKey: safeFilePath }
     );
 
     await publisher.markAsPublished(safeFilePath, result.postId, result.mediaId);
@@ -115,7 +116,7 @@ router.post('/publish-all-pending', async (req, res) => {
           item.metadata,
           item.mediaPath,
           item.mediaType,
-          { idempotencyKey: item.filePath }
+          { publicationId: item.metadata.publication_id, idempotencyKey: item.filePath }
         );
         await publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
         resultados.push({
@@ -153,7 +154,7 @@ router.post('/publish-all-pending', async (req, res) => {
 // ─── CREAR PUBLICACIÓN DESDE FRONTEND ────────────────────────
 router.post('/create-post', async (req, res) => {
   try {
-    const { titulo, fecha_publicacion, video_url, image_url, image_path, video_path, hashtags, descripcion, llamada_accion, cover_url, thumb_offset, palabras_clave, respuestas } = req.body;
+    const { titulo, fecha_publicacion, video_url, image_url, image_path, video_path, hashtags, descripcion, llamada_accion, cover_url, thumb_offset, palabras_clave, respuestas, publication_id } = req.body;
     
     console.log('[Create Post] 📝 Datos recibidos:', JSON.stringify(req.body, null, 2));
     
@@ -171,9 +172,14 @@ router.post('/create-post', async (req, res) => {
     fs.mkdirSync(programadosPath, { recursive: true });
     const rutaArchivo = path.join(programadosPath, nombreArchivo);
     
+    const publicationId = typeof publication_id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(publication_id)
+      ? publication_id
+      : randomUUID();
+
     let contenido = '---\n';
     contenido += `titulo: "${titulo}"\n`;
     contenido += `fecha_publicacion: "${fecha_publicacion}"\n`;
+    contenido += `publication_id: "${publicationId}"\n`;
     
     if (video_url) contenido += `video_url: "${video_url}"\n`;
     if (image_url) contenido += `image_url: "${image_url}"\n`;
