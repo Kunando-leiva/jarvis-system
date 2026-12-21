@@ -416,7 +416,8 @@ ${tema}
           llamada_accion: '⚔️ ¡Síguenos para más contenido épico!'
         },
         outputPath,
-        'video'
+        'video',
+        { idempotencyKey: outputPath }
       );
 
       this.status = 'done';
@@ -490,7 +491,8 @@ ${steps.map((s, i) => `${i+1}. ${s}`).join('\n')}
           llamada_accion: '⚔️ ¡Síguenos para más contenido épico!'
         },
         mediaPath,
-        mediaType
+        mediaType,
+        { idempotencyKey: mediaPath }
       );
 
       return {
