@@ -86,8 +86,13 @@ class InstagramPublishService {
         continue;
       }
 
-      pendientes.push({ file, filePath, metadata, ...media });
+      pendientes.push({ file, filePath, metadata, scheduledAt: fechaPub, ...media });
     }
+
+    // Procesar siempre la publicación más antigua dentro de la ventana segura.
+    pendientes.sort((a, b) =>
+      a.scheduledAt.getTime() - b.scheduledAt.getTime() || a.file.localeCompare(b.file)
+    );
 
     return pendientes;
   }
