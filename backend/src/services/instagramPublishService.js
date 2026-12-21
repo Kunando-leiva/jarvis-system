@@ -41,61 +41,85 @@ class InstagramPublishService {
    * ESCANEAR CONTENIDO PROGRAMADO
    * Soporta: image_path, video_path, image_url, video_url
    */
-  async scanScheduledContent() {
+  /**
+   * Inspecciona TODO Programados sin publicar ni descartar silenciosamente
+   * contenido antiguo. El monitor usa este método cada cinco minutos.
+   */
+  async inspectScheduledContent() {
     const programadosPath = path.join(this.vaultPath, 'Instagram_Content', 'Programados');
     if (!fs.existsSync(programadosPath)) {
       fs.mkdirSync(programadosPath, { recursive: true });
-      return [];
+      return { scannedAt: new Date().toISOString(), total: 0, eligible: [], future: [], overdue: [], invalid: [] };
     }
 
     const ahora = new Date();
-    const maxLateMs = getMaxScheduleLatenessMinutes() * 60 * 1000;
-    const pendientes = [];
+    const maxLateMinutes = getMaxScheduleLatenessMinutes();
+    const maxLateMs = maxLateMinutes * 60 * 1000;
+    const result = { scannedAt: ahora.toISOString(), total: 0, eligible: [], future: [], overdue: [], invalid: [] };
 
-    for (const file of fs.readdirSync(programadosPath)) {
+    for (const file of fs.readdirSync(programadosPath).sort((a, b) => a.localeCompare(b))) {
       if (!file.toLowerCase().endsWith('.md')) continue;
-
+      result.total += 1;
       const filePath = path.join(programadosPath, file);
-      let content;
+
       try {
-        content = fs.readFileSync(filePath, 'utf-8');
+        const content = fs.readFileSync(filePath, 'utf-8');
+        const metadata = this.extractMetadata(content);
+        if (!metadata) {
+          result.invalid.push({ file, filePath, reason: 'Frontmatter ausente o inválido.' });
+          continue;
+        }
+
+        const published = metadata.publicado === true ||
+          String(metadata.publicado).trim().toLowerCase() === 'true' ||
+          Boolean(metadata.instagram_post_id);
+        if (published) continue;
+
+        const scheduledAt = parseScheduledPublicationDate(metadata.fecha_publicacion);
+        if (!scheduledAt) {
+          result.invalid.push({ file, filePath, titulo: metadata.titulo, reason: 'Fecha de publicación inválida o ausente.' });
+          continue;
+        }
+
+        const media = resolveScheduledMedia(metadata, this.vaultPath);
+        if (media.error) {
+          result.invalid.push({ file, filePath, titulo: metadata.titulo, reason: media.error });
+          continue;
+        }
+
+        const item = { file, filePath, metadata, scheduledAt, ...media };
+        if (scheduledAt > ahora) {
+          result.future.push(item);
+          continue;
+        }
+
+        const latenessMs = ahora.getTime() - scheduledAt.getTime();
+        if (latenessMs > maxLateMs) {
+          result.overdue.push({ ...item, latenessMinutes: Math.floor(latenessMs / 60000) });
+          continue;
+        }
+        result.eligible.push(item);
       } catch (error) {
-        console.warn(`[Instagram Scheduler] No se pudo leer ${file}: ${error.message}`);
-        continue;
+        result.invalid.push({ file, filePath, reason: error.message });
       }
-
-      const metadata = this.extractMetadata(content);
-      if (!metadata || metadata.publicado === 'true' || metadata.instagram_post_id) continue;
-
-      const fechaPub = parseScheduledPublicationDate(metadata.fecha_publicacion);
-      if (!fechaPub) {
-        console.warn(`[Instagram Scheduler] Fecha inválida; se omite ${file}: ${metadata.fecha_publicacion || '(vacía)'}`);
-        continue;
-      }
-      if (fechaPub > ahora) continue;
-
-      const retrasoMs = ahora.getTime() - fechaPub.getTime();
-      if (retrasoMs > maxLateMs) {
-        console.warn(`[Instagram Scheduler] Publicación vencida hace más de ${getMaxScheduleLatenessMinutes()} minutos; requiere revisión: ${file}`);
-        continue;
-      }
-
-      const media = resolveScheduledMedia(metadata, this.vaultPath);
-      if (media.error) {
-        console.warn(`[Instagram Scheduler] Medio inválido; se omite ${file}: ${media.error}`);
-        continue;
-      }
-
-      pendientes.push({ file, filePath, metadata, scheduledAt: fechaPub, ...media });
     }
 
-    // Procesar siempre la publicación más antigua dentro de la ventana segura.
-    pendientes.sort((a, b) =>
-      a.scheduledAt.getTime() - b.scheduledAt.getTime() || a.file.localeCompare(b.file)
-    );
+    const chronological = (a, b) =>
+      a.scheduledAt.getTime() - b.scheduledAt.getTime() || a.file.localeCompare(b.file);
+    result.eligible.sort(chronological);
+    result.future.sort(chronological);
+    result.overdue.sort(chronological);
+    return result;
+  }
 
-    // Mantener el contrato de respuesta del scanner sin exponer el campo interno de orden.
-    return pendientes.map(({ scheduledAt, ...item }) => item);
+  /**
+   * Contrato compatible para consumidores existentes: solo devuelve
+   * publicaciones vencidas dentro de la ventana automática segura.
+   * Las antiguas quedan visibles en inspectScheduledContent() para revisión.
+   */
+  async scanScheduledContent() {
+    const inspection = await this.inspectScheduledContent();
+    return inspection.eligible.map(({ scheduledAt, ...item }) => item);
   }
 
   /**
