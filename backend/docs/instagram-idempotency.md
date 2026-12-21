@@ -74,6 +74,33 @@ El `keyHash` se obtiene con el comando `list`. Nunca usar `confirm-not-published
 La API de Instagram no ofrece una clave de idempotencia para `media_publish`. Por eso, ante una respuesta ambigua, el sistema bloquea el reintento y exige reconciliación manual. Esto evita duplicados a costa de requerir intervención cuando no se puede saber si Meta aceptó la publicación.
 
 
+## Monitor de publicaciones programadas
+
+El monitor de Instagram se ejecuta cada cinco minutos en la zona horaria
+`America/Argentina/Buenos_Aires`, independientemente de
+`ENABLE_INSTAGRAM_AUTO_PUBLISH`.
+
+En cada ciclo inspecciona todos los Markdown de
+`Instagram_Content/Programados` y clasifica el contenido:
+
+- `eligible`: ya llegó su fecha y está dentro de la ventana automática.
+- `future`: todavía no llegó su fecha.
+- `overdue`: quedó pendiente más allá de `INSTAGRAM_MAX_LATE_MINUTES`
+  (30 minutos por defecto). Se conserva y se informa para recuperación manual.
+- `invalid`: frontmatter, fecha o medio inválido. Se conserva y se informa.
+
+El endpoint `GET /api/scheduled-content` expone estas categorías y un resumen.
+La respuesta conserva `contenido` como lista de publicaciones elegibles para
+no romper consumidores existentes.
+
+El monitor no publica cuando `ENABLE_INSTAGRAM_AUTO_PUBLISH=false`.
+Cuando la variable vale `true`, publica como máximo una pieza elegible por
+ciclo, en orden cronológico. Las publicaciones antiguas no se descartan ni se
+publican automáticamente fuera de la ventana: se pueden recuperar de forma
+individual con la acción manual que envía su `filePath` a
+`POST /api/publish-all-pending`. Esa ruta exige identificar un único archivo
+dentro de `Programados`.
+
 ## Identidad estable de una publicación
 
 La clave idempotente representa una intención de publicación, no el archivo multimedia:
