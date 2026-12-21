@@ -490,9 +490,10 @@ if (process.env.ENABLE_INSTAGRAM_AUTO_PUBLISH === 'true') {
         const result = await publisher.publishMedia(
           item.metadata,
           item.mediaPath,
-          item.mediaType
+          item.mediaType,
+          { idempotencyKey: item.filePath }
         );
-        publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
+        await publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
         logger.info(`[Cron] Publicado: ${item.metadata.titulo}`);
         
         if (io) {
