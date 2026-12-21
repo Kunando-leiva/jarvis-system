@@ -7,6 +7,7 @@ import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import InstagramPublishService from '../services/instagramPublishService.js';
+import { getScheduledPublicationOptions } from '../services/instagramPublicationIdentity.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -74,7 +75,7 @@ router.post('/publish-video', async (req, res) => {
       metadata,
       path.join(publisher.vaultPath, mediaPath),
       mediaType,
-      { publicationId: metadata.publication_id, idempotencyKey: safeFilePath }
+      getScheduledPublicationOptions(metadata, safeFilePath)
     );
 
     await publisher.markAsPublished(safeFilePath, result.postId, result.mediaId);
@@ -116,7 +117,7 @@ router.post('/publish-all-pending', async (req, res) => {
           item.metadata,
           item.mediaPath,
           item.mediaType,
-          { publicationId: item.metadata.publication_id, idempotencyKey: item.filePath }
+          getScheduledPublicationOptions(item.metadata, item.filePath)
         );
         await publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
         resultados.push({
