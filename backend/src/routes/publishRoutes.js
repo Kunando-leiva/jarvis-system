@@ -72,10 +72,11 @@ router.post('/publish-video', async (req, res) => {
     const result = await publisher.publishMedia(
       metadata,
       path.join(publisher.vaultPath, mediaPath),
-      mediaType
+      mediaType,
+      { idempotencyKey: safeFilePath }
     );
 
-    publisher.markAsPublished(safeFilePath, result.postId, result.mediaId);
+    await publisher.markAsPublished(safeFilePath, result.postId, result.mediaId);
 
     res.json({
       success: true,
@@ -113,9 +114,10 @@ router.post('/publish-all-pending', async (req, res) => {
         const result = await publisher.publishMedia(
           item.metadata,
           item.mediaPath,
-          item.mediaType
+          item.mediaType,
+          { idempotencyKey: item.filePath }
         );
-        publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
+        await publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
         resultados.push({
           success: true,
           titulo: item.metadata.titulo,
