@@ -94,7 +94,8 @@ class InstagramPublishService {
       a.scheduledAt.getTime() - b.scheduledAt.getTime() || a.file.localeCompare(b.file)
     );
 
-    return pendientes;
+    // Mantener el contrato de respuesta del scanner sin exponer el campo interno de orden.
+    return pendientes.map(({ scheduledAt, ...item }) => item);
   }
 
   /**
