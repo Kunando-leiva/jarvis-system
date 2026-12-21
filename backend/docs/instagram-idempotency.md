@@ -72,3 +72,16 @@ El `keyHash` se obtiene con el comando `list`. Nunca usar `confirm-not-published
 ## Límites conocidos
 
 La API de Instagram no ofrece una clave de idempotencia para `media_publish`. Por eso, ante una respuesta ambigua, el sistema bloquea el reintento y exige reconciliación manual. Esto evita duplicados a costa de requerir intervención cuando no se puede saber si Meta aceptó la publicación.
+
+
+## Identidad estable de una publicación
+
+La clave idempotente representa una intención de publicación, no el archivo multimedia:
+
+- Las publicaciones programadas nuevas guardan `publication_id` UUID en el frontmatter.
+- El backend genera el UUID cuando el cliente no envía uno válido. Los formularios antiguos siguen funcionando.
+- `publishMedia` prioriza `options.publicationId` y luego `metadata.publication_id`; conserva las claves por ruta como fallback para publicaciones antiguas.
+- El agente de video asigna un ID al generar una imagen o video y reutiliza ese mismo ID en su publicación manual o automática. El ID también se incluye en el payload de sus acciones para que una interfaz pueda conservarlo al programar ese mismo contenido.
+- Reutilizar el mismo archivo con un ID distinto representa una publicación nueva y legítima.
+
+Los Markdown antiguos sin `publication_id` mantienen el comportamiento anterior basado en su ruta de archivo. No se deben asignar IDs en lote a contenido antiguo mientras JARVIS esté ejecutándose.
