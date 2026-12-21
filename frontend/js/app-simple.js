@@ -508,7 +508,7 @@ socket.on('ai-response', function(data) {
               fetch('/api/publish-all-pending', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ filePath: result.path })
+                body: JSON.stringify({ filePath: result.path, publicationId: result.publicationId })
               })
                 .then(res => res.json())
                 .then(publishResult => {
