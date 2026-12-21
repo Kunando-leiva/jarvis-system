@@ -203,7 +203,7 @@ ${prompt}
 ✅ ¡Imagen lista para usar!`,
         provider: 'groq',
         actions: [
-          { action: 'image_generated', data: result }
+          { action: 'image_generated', data: { ...result, publicationId: this.lastGeneratedImagePublicationId } }
         ]
       };
     } else {
@@ -323,7 +323,7 @@ ${tema}
 ✅ ¡Video generado y guardado correctamente!`,
         provider: 'groq',
         actions: [
-          { action: 'video_generated', data: { outputPath, videoGuardado, imagenesGuardadas, guion } }
+          { action: 'video_generated', data: { outputPath, videoGuardado, imagenesGuardadas, guion, publicationId: this.lastGeneratedVideoPublicationId } }
         ]
       };
 
@@ -456,7 +456,7 @@ ${steps.map((s, i) => `${i+1}. ${s}`).join('\n')}
 🔥 **¡Automatización completada con éxito!**`,
         provider: 'groq',
         actions: [
-          { action: 'full_automation', data: { tema, outputPath, videoGuardado, publishResult, imagenesGuardadas, guion } }
+          { action: 'full_automation', data: { tema, outputPath, videoGuardado, publishResult, imagenesGuardadas, guion, publicationId: this.lastGeneratedVideoPublicationId } }
         ]
       };
 
