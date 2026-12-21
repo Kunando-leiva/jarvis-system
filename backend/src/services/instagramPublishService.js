@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { createMediaSignature } from '../middleware/mediaSignature.js';
+import InstagramPublicationLedger from './instagramPublicationLedger.js';
 
 function escapeDrawtext(value) {
   return String(value)
@@ -18,6 +19,7 @@ class InstagramPublishService {
     this.baseUrl = `https://graph.facebook.com/${process.env.META_GRAPH_API_VERSION || 'v18.0'}`;
     this.vaultPath = process.env.VAULT_PATH || process.cwd();
     this.publicUrl = (process.env.MEDIA_BASE_URL || '').replace(/\/$/, '');
+    this.publicationLedger = new InstagramPublicationLedger(this.vaultPath);
   }
 
   assertConfigured() {
@@ -57,7 +59,7 @@ class InstagramPublishService {
       const metadata = this.extractMetadata(content);
 
       if (!metadata) continue;
-      if (metadata.publicado === 'true') continue;
+      if (metadata.publicado === 'true' || metadata.instagram_post_id) continue;
 
       const fechaPub = new Date(metadata.fecha_publicacion);
       if (fechaPub <= ahora) {
@@ -145,32 +147,41 @@ class InstagramPublishService {
   /**
    * PUBLICAR MEDIO (punto de entrada principal)
    */
-  async publishMedia(metadata, mediaPath, mediaType) {
+  async publishMedia(metadata, mediaPath, mediaType, options = {}) {
     this.assertConfigured();
     console.log(`[Instagram Publish] Tipo: ${mediaType}`);
-    
-    // URL externa de video
-    if (mediaType === 'video_url') {
-      return await this.publishVideoFromUrl(metadata, mediaPath);
-    }
-    
-    // URL externa de imagen
-    if (mediaType === 'image_url') {
-      return await this.publishImageFromUrl(metadata, mediaPath);
-    }
-    
-    // Archivo local de video
-    if (mediaType === 'video') {
-      return await this.publishVideo(metadata, mediaPath);
-    }
-    
-    // Archivo local de imagen
-    if (mediaType === 'image') {
-      return await this.publishImage(metadata, mediaPath);
-    }
-    
-    // Solo texto (genera imagen automáticamente)
-    return await this.publishText(metadata);
+
+    const isRemoteUrl = mediaType === 'video_url' || mediaType === 'image_url';
+    const identity = options.idempotencyKey || (
+      mediaPath
+        ? `${mediaType}:${isRemoteUrl ? String(mediaPath).trim() : path.resolve(mediaPath)}`
+        : `${mediaType}:${JSON.stringify(metadata || {})}`
+    );
+
+    return this.publicationLedger.execute(identity, async () => {
+      // URL externa de video
+      if (mediaType === 'video_url') {
+        return this.publishVideoFromUrl(metadata, mediaPath);
+      }
+
+      // URL externa de imagen
+      if (mediaType === 'image_url') {
+        return this.publishImageFromUrl(metadata, mediaPath);
+      }
+
+      // Archivo local de video
+      if (mediaType === 'video') {
+        return this.publishVideo(metadata, mediaPath);
+      }
+
+      // Archivo local de imagen
+      if (mediaType === 'image') {
+        return this.publishImage(metadata, mediaPath);
+      }
+
+      // Solo texto (genera imagen automáticamente)
+      return this.publishText(metadata);
+    });
   }
 
   /**
@@ -478,46 +489,74 @@ class InstagramPublishService {
   /**
    * MARCAR COMO PUBLICADO
    */
-  markAsPublished(filePath, postId, mediaId) {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    
-    const updated = content.replace(
-      /^---\n([\s\S]*?)\n---/,
-      (match, frontmatter) => {
-        let newFrontmatter = frontmatter;
-        
-        if (newFrontmatter.includes('publicado:')) {
-          newFrontmatter = newFrontmatter.replace(/publicado:.*/, `publicado: true`);
-        } else {
-          newFrontmatter += `\npublicado: true`;
-        }
-
-        newFrontmatter += `\ninstagram_post_id: ${postId}`;
-        newFrontmatter += `\ninstagram_media_id: ${mediaId}`;
-        newFrontmatter += `\nfecha_publicacion_real: ${new Date().toISOString()}`;
-
-        return `---\n${newFrontmatter}\n---`;
-      }
-    );
-
-    fs.writeFileSync(filePath, updated, 'utf-8');
-
+  async markAsPublished(filePath, postId, mediaId) {
     const fileName = path.basename(filePath);
     const publicadosPath = path.join(path.dirname(filePath), '..', 'Publicados');
-    
-    if (!fs.existsSync(publicadosPath)) {
-      fs.mkdirSync(publicadosPath, { recursive: true });
+    const newPath = path.join(publicadosPath, fileName);
+    fs.mkdirSync(publicadosPath, { recursive: true });
+
+    let sourcePath = filePath;
+    if (!fs.existsSync(sourcePath)) {
+      if (!fs.existsSync(newPath)) {
+        throw new Error(`No se encontró el archivo para registrar la publicación: ${filePath}`);
+      }
+      sourcePath = newPath;
     }
 
-    const newPath = path.join(publicadosPath, fileName);
-    fs.renameSync(filePath, newPath);
-    
-    console.log(`[Instagram Publish] Archivo movido a: ${newPath}`);
-    
-     // 🔥🔥🔥 AGREGAR ESTA LÍNEA PARA ACTUALIZAR RESPUESTAS
-  this.actualizarVideoIdEnRespuestas(this.extractTitleFromContent(content), postId);
-  
-  return newPath;
+    const content = fs.readFileSync(sourcePath, 'utf-8');
+    const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
+    if (!frontmatterMatch) {
+      throw new Error('No se pudo registrar la publicación: el archivo no contiene frontmatter válido.');
+    }
+
+    const values = {
+      publicado: 'true',
+      instagram_post_id: JSON.stringify(String(postId)),
+      instagram_media_id: JSON.stringify(String(mediaId)),
+      fecha_publicacion_real: JSON.stringify(new Date().toISOString())
+    };
+    let frontmatter = frontmatterMatch[1];
+
+    for (const [key, value] of Object.entries(values)) {
+      const expression = new RegExp(`^${key}\\s*:.*$`, 'm');
+      if (expression.test(frontmatter)) {
+        frontmatter = frontmatter.replace(expression, `${key}: ${value}`);
+      } else {
+        frontmatter += `\n${key}: ${value}`;
+      }
+    }
+
+    const updated = content.replace(
+      /^---\n[\s\S]*?\n---/,
+      `---\n${frontmatter}\n---`
+    );
+
+    if (sourcePath === filePath) {
+      const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tempPath, updated, 'utf-8');
+      fs.renameSync(tempPath, filePath);
+
+      if (fs.existsSync(newPath)) {
+        const existing = fs.readFileSync(newPath, 'utf-8');
+        const existingMetadata = this.extractMetadata(existing);
+        if (String(existingMetadata?.instagram_post_id || '') !== String(postId)) {
+          throw new Error(`Ya existe otro archivo con el mismo nombre en Publicados: ${newPath}`);
+        }
+        fs.unlinkSync(filePath);
+      } else {
+        fs.renameSync(filePath, newPath);
+      }
+    }
+
+    console.log(`[Instagram Publish] Archivo registrado en: ${newPath}`);
+
+    try {
+      await this.actualizarVideoIdEnRespuestas(this.extractTitleFromContent(updated), postId);
+    } catch (error) {
+      console.warn('[Instagram Publish] No se pudieron actualizar las respuestas personalizadas:', error.message);
+    }
+
+    return newPath;
   }
 
   /**
