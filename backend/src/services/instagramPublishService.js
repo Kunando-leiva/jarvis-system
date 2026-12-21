@@ -1,6 +1,7 @@
 import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
+import { resolvePublicationIdentity } from './instagramPublicationIdentity.js';
 import { execFileSync } from 'child_process';
 import { createMediaSignature } from '../middleware/mediaSignature.js';
 import InstagramPublicationLedger from './instagramPublicationLedger.js';
@@ -151,15 +152,7 @@ class InstagramPublishService {
     this.assertConfigured();
     console.log(`[Instagram Publish] Tipo: ${mediaType}`);
 
-    const isRemoteUrl = mediaType === 'video_url' || mediaType === 'image_url';
-    const rawIdentity = options.idempotencyKey || (
-      mediaPath
-        ? `${mediaType}:${isRemoteUrl ? String(mediaPath).trim() : path.resolve(mediaPath)}`
-        : `${mediaType}:${JSON.stringify(metadata || {})}`
-    );
-    const identity = process.platform === 'win32' && !isRemoteUrl && (options.idempotencyKey || mediaPath)
-      ? rawIdentity.toLowerCase()
-      : rawIdentity;
+    const identity = resolvePublicationIdentity(metadata, mediaPath, mediaType, options, process.platform);
 
     return this.publicationLedger.execute(identity, async () => {
       // URL externa de video
