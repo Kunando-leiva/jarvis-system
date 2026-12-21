@@ -9,7 +9,7 @@ export function parseScheduledPublicationDate(value) {
   let normalized = input;
 
   // Los horarios sin zona se interpretan explícitamente como hora argentina.
-  const localMatch = input.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?$/);
+  const localMatch = input.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
   if (localMatch) {
     const [, year, month, day, hour, minute, second = '00'] = localMatch;
     normalized = `${year}-${month}-${day}T${hour}:${minute}:${second}${ARGENTINA_OFFSET}`;
