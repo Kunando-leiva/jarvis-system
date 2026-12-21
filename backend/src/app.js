@@ -12,6 +12,7 @@ import routes from './routes/index.js';
 import cron from 'node-cron';
 import axios from 'axios';
 import InstagramPublishService from './services/instagramPublishService.js';
+import { getScheduledPublicationOptions } from './services/instagramPublicationIdentity.js';
 import { getCurrentMode } from './state/appState.js';
 import aiProvider from './core/aiProvider.js';
 
@@ -493,7 +494,7 @@ if (process.env.ENABLE_INSTAGRAM_AUTO_PUBLISH === 'true') {
           item.metadata,
           item.mediaPath,
           item.mediaType,
-          { idempotencyKey: item.filePath }
+          getScheduledPublicationOptions(item.metadata, item.filePath)
         );
         await publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
         logger.info(`[Cron] Publicado: ${item.metadata.titulo}`);
