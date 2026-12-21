@@ -7,6 +7,8 @@ import InstagramPublishService from '../src/services/instagramPublishService.js'
 
 test('el scanner devuelve las publicaciones elegibles en orden cronológico', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-scanner-order-'));
+  const previousLateness = process.env.INSTAGRAM_MAX_LATE_MINUTES;
+  process.env.INSTAGRAM_MAX_LATE_MINUTES = '30';
   try {
     const folder = path.join(root, 'Instagram_Content', 'Programados');
     fs.mkdirSync(folder, { recursive: true });
@@ -45,6 +47,8 @@ test('el scanner devuelve las publicaciones elegibles en orden cronológico', as
       ['mas-antigua.md', 'intermedia.md', 'mas-reciente.md']
     );
   } finally {
+    if (previousLateness === undefined) delete process.env.INSTAGRAM_MAX_LATE_MINUTES;
+    else process.env.INSTAGRAM_MAX_LATE_MINUTES = previousLateness;
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
