@@ -25,7 +25,7 @@ test('la inspección detecta publicaciones listas, futuras, antiguas e inválida
         extra,
         '---',
         'Contenido de prueba'
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
       fs.writeFileSync(path.join(folder, file), content, 'utf8');
     };
 
