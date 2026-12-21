@@ -73,6 +73,7 @@ test('no sobrescribe un archivo Publicados asociado a otro post de Instagram', a
       /Ya existe otro archivo con el mismo nombre/
     );
     assert.equal(fs.existsSync(source), true);
+    assert.match(fs.readFileSync(source, 'utf8'), /publicado: false/);
     assert.match(fs.readFileSync(destination, 'utf8'), /ig-post-different/);
   } finally {
     cleanup();
