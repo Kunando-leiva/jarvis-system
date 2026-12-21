@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 const ARGENTINA_OFFSET = '-03:00';
 
 export function parseScheduledPublicationDate(value) {
