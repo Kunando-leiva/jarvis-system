@@ -22,3 +22,14 @@ export function resolvePublicationIdentity(metadata, mediaPath, mediaType, optio
     ? rawIdentity.toLowerCase()
     : rawIdentity;
 }
+
+/**
+ * Construye las mismas opciones de idempotencia para cualquier entrada
+ * que publique un archivo programado (cron o API).
+ */
+export function getScheduledPublicationOptions(metadata, filePath) {
+  return {
+    publicationId: metadata?.publication_id,
+    idempotencyKey: filePath
+  };
+}
