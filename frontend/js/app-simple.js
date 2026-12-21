@@ -505,7 +505,11 @@ socket.on('ai-response', function(data) {
             if (confirm('✅ Publicación creada. ¿Quieres publicarla ahora en Instagram?')) {
               statusDiv.innerHTML = '🚀 Publicando en Instagram...';
               statusDiv.style.color = '#ffb800';
-              fetch('/api/publish-all-pending', { method: 'POST' })
+              fetch('/api/publish-all-pending', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filePath: result.path })
+              })
                 .then(res => res.json())
                 .then(publishResult => {
                   if (publishResult.success && publishResult.total > 0) {
