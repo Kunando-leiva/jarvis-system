@@ -100,55 +100,59 @@ router.post('/publish-video', async (req, res) => {
 // ─── PUBLICAR TODO EL CONTENIDO PENDIENTE ────────────────────
 router.post('/publish-all-pending', async (req, res) => {
   try {
-    console.log('[API] Publicando todo el contenido pendiente...');
-    const pendientes = await publisher.scanScheduledContent();
-    
-    if (pendientes.length === 0) {
-      return res.json({
-        success: true,
-        message: 'No hay contenido pendiente para publicar',
-        total: 0
+    const { filePath, publicationId } = req.body || {};
+
+    // Este endpoint se invoca desde el flujo de creación/publicación.
+    // Nunca debe publicar en lote contenido antiguo del vault.
+    if (!filePath && !publicationId) {
+      return res.status(400).json({
+        success: false,
+        error: 'Se requiere filePath o publicationId para publicar un contenido específico. La publicación masiva está deshabilitada.'
       });
     }
 
-    const resultados = [];
-
-    for (const item of pendientes) {
-      try {
-        console.log(`[API] Publicando: ${item.metadata.titulo}`);
-        const result = await publisher.publishMedia(
-          item.metadata,
-          item.mediaPath,
-          item.mediaType,
-          getScheduledPublicationOptions(item.metadata, item.filePath)
-        );
-        await publisher.markAsPublished(item.filePath, result.postId, result.mediaId);
-        resultados.push({
-          success: true,
-          titulo: item.metadata.titulo,
-          postId: result.postId,
-          mensaje: 'Publicado exitosamente'
-        });
-      } catch (error) {
-        console.error(`[API] Error publicando ${item.metadata.titulo}:`, error.message);
-        resultados.push({
-          success: false,
-          titulo: item.metadata.titulo,
-          error: error.message
-        });
+    const pendientes = await publisher.scanScheduledContent();
+    const seleccionado = pendientes.find((item) => {
+      if (filePath) {
+        try {
+          return resolveScheduledFile(filePath) === path.resolve(item.filePath);
+        } catch {
+          return false;
+        }
       }
-    }
-
-    res.json({
-      success: true,
-      total: pendientes.length,
-      procesados: resultados.length,
-      resultados
+      return item.metadata?.publication_id === publicationId;
     });
 
+    if (!seleccionado) {
+      return res.status(404).json({
+        success: false,
+        error: 'No se encontró una publicación elegible que coincida con el contenido solicitado. Puede estar programada para más adelante, vencida o ya publicada.'
+      });
+    }
+
+    const result = await publisher.publishMedia(
+      seleccionado.metadata,
+      seleccionado.mediaPath,
+      seleccionado.mediaType,
+      getScheduledPublicationOptions(seleccionado.metadata, seleccionado.filePath)
+    );
+
+    await publisher.markAsPublished(seleccionado.filePath, result.postId, result.mediaId);
+
+    return res.json({
+      success: true,
+      total: 1,
+      procesados: 1,
+      resultados: [{
+        success: true,
+        titulo: seleccionado.metadata.titulo,
+        postId: result.postId,
+        mensaje: 'Publicado exitosamente'
+      }]
+    });
   } catch (error) {
-    console.error('[API] Error en publish-all-pending:', error.message);
-    res.status(500).json({
+    console.error('[API] Error publicando contenido seleccionado:', error.message);
+    return res.status(500).json({
       success: false,
       error: error.message
     });
