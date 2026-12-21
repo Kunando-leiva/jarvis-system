@@ -35,11 +35,30 @@ function resolveScheduledFile(filePath) {
 // ─── VER CONTENIDO PROGRAMADO ────────────────────────────────
 router.get('/scheduled-content', async (req, res) => {
   try {
-    const contenido = await publisher.scanScheduledContent();
+    const inspection = await publisher.inspectScheduledContent();
+    const serialize = item => ({
+      ...item,
+      scheduledAt: item.scheduledAt?.toISOString?.() || null
+    });
+    const contenido = inspection.eligible.map(serialize);
+    const futuras = inspection.future.map(serialize);
+    const vencidas = inspection.overdue.map(serialize);
+
     res.json({
       success: true,
       total: contenido.length,
-      contenido
+      totalProgramados: inspection.total,
+      scannedAt: inspection.scannedAt,
+      resumen: {
+        listasParaPublicar: contenido.length,
+        futuras: futuras.length,
+        vencidasParaRevision: vencidas.length,
+        invalidas: inspection.invalid.length
+      },
+      contenido,
+      futuras,
+      vencidas,
+      invalidas: inspection.invalid
     });
   } catch (error) {
     res.status(500).json({
