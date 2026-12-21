@@ -247,7 +247,8 @@ router.post('/create-post', async (req, res) => {
       success: true,
       message: 'Publicación creada exitosamente',
       file: nombreArchivo,
-      path: rutaArchivo
+      path: rutaArchivo,
+      publicationId
     });
     
   } catch (error) {
