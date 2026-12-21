@@ -6,6 +6,7 @@ import fooocusService from '../services/fooocusService.js';
 import instagramPublishService from '../services/instagramPublishService.js';
 import storageService from '../services/storageService.js';
 import path from 'path';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,6 +47,8 @@ export class VideoGeneratorAgent extends BaseAgent {
     // Almacenar última imagen y video generados
     this.lastGeneratedImage = null;
     this.lastGeneratedVideo = null;
+    this.lastGeneratedImagePublicationId = null;
+    this.lastGeneratedVideoPublicationId = null;
     // 🔥 AGREGAR: Referencia al registry (se inyecta desde fuera)
     this._agentRegistry = null;
   }
@@ -172,6 +175,7 @@ export class VideoGeneratorAgent extends BaseAgent {
       
       // Guardar en contexto para publicación
       this.lastGeneratedImage = result;
+      this.lastGeneratedImagePublicationId = randomUUID();
       context.lastImage = result;
       
       return {
@@ -293,6 +297,7 @@ ${prompt}
 
       this.status = 'done';
       this.lastGeneratedVideo = outputPath;
+      this.lastGeneratedVideoPublicationId = randomUUID();
 
       return {
         text: `
@@ -400,6 +405,7 @@ ${tema}
         zoomInteligente: true
       });
       this.lastGeneratedVideo = outputPath;
+      this.lastGeneratedVideoPublicationId = randomUUID();
 
       // PASO 5: Guardar todo en el vault
       steps.push('💾 Guardando archivos en el vault...');
@@ -417,7 +423,7 @@ ${tema}
         },
         outputPath,
         'video',
-        { idempotencyKey: outputPath }
+        { publicationId: this.lastGeneratedVideoPublicationId }
       );
 
       this.status = 'done';
@@ -492,7 +498,7 @@ ${steps.map((s, i) => `${i+1}. ${s}`).join('\n')}
         },
         mediaPath,
         mediaType,
-        { idempotencyKey: mediaPath }
+        { publicationId: mediaType === 'video' ? this.lastGeneratedVideoPublicationId : this.lastGeneratedImagePublicationId }
       );
 
       return {
